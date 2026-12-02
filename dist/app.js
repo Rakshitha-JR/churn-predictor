@@ -8,17 +8,20 @@ const scorePercent = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
   roundingMode: "trunc",
 });
-const INR_PER_USD = 92.9318;
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const integer = new Intl.NumberFormat("en-US");
+const integer = new Intl.NumberFormat("en-IN");
 const riskLabels = { high: "High risk", moderate: "Moderate risk", low: "Low risk" };
+const operators = {
+  airtel: { name: "Airtel", plans: "https://www.airtel.in/recharge-online" },
+  jio: { name: "Jio", plans: "https://www.jio.com/selfcare/plans/mobility/prepaid-plans-list/" },
+};
 
 function displayValue({ kind, value }) {
   if (kind === "charge") {
-    return rupees.format(value * INR_PER_USD);
+    return rupees.format(value);
   }
-  if (kind === "count") {
-    return integer.format(value);
+  if (kind === "months") {
+    return `${integer.format(value)} ${value === 1 ? "month" : "months"}`;
   }
   return value;
 }
@@ -59,8 +62,8 @@ function renderPrediction(prediction) {
   const riskText = riskLabels[prediction.risk];
   const score = scorePercent.format(prediction.probability);
   const interpretation = prediction.predictsChurn
-    ? "Predicted to leave."
-    : "Predicted to stay.";
+    ? "Likely to go inactive."
+    : "Likely to stay active.";
   element("score-panel").dataset.risk = prediction.risk;
   element("gauge").style.setProperty("--gauge-angle", `${prediction.probability * 360}deg`);
   element("score-value").textContent = score;
@@ -79,14 +82,14 @@ function renderPrediction(prediction) {
   element("risk-factors").replaceChildren(...rows.map((factor) => renderFactor(factor, strongestImpact)));
   element("result-empty").hidden = true;
   element("prediction-result").hidden = false;
-  element("result-announcement").textContent = `${score} estimated churn probability. ${riskText}. ${interpretation}`;
+  element("result-announcement").textContent = `${score} estimated risk of inactivity next month. ${riskText}. ${interpretation}`;
 }
 
 function renderInsights(model) {
   const threshold = percent.format(model.threshold);
   const lowCutoff = percent.format(model.lowRiskCutoff);
-  element("holdout-summary").textContent = `Evaluated on ${integer.format(model.counts.test)} held-out customers. Classification metrics use a ${threshold} churn threshold.`;
-  element("baseline-summary").textContent = `Predicting every customer would stay scored ${percent.format(model.metrics.alwaysStayAccuracy)} accuracy on this test set.`;
+  element("holdout-summary").textContent = `Evaluated on ${integer.format(model.counts.test)} held-out profiles. Classification metrics use a ${threshold} inactivity threshold.`;
+  element("baseline-summary").textContent = `Predicting every SIM would stay active scored ${percent.format(model.metrics.alwaysStayAccuracy)} accuracy on this test set.`;
   element("metric-auc").textContent = model.metrics.auc.toFixed(2);
   for (const name of ["accuracy", "precision", "recall"]) {
     element(`metric-${name}`).textContent = percent.format(model.metrics[name]);
@@ -137,31 +140,64 @@ function setupModel(model) {
       control.add(new Option(option, option));
     }
   }
+  const rechargeAmount = element("recharge_amount");
+  const rechargeTrend = element("recharge_trend");
+  const noRecharges = rechargeTrend.options[1];
+
+  function updateOperator() {
+    const key = form.querySelector('input[name="operator"]:checked')?.value;
+    const operator = operators[key];
+    const planLink = element("operator-plan-link");
+    const resultLabel = element("operator-result-label");
+    planLink.hidden = !operator;
+    resultLabel.hidden = !operator;
+    if (operator) {
+      planLink.href = operator.plans;
+      planLink.textContent = `View ${operator.name} prepaid plans`;
+      resultLabel.textContent = `${operator.name} prepaid`;
+    }
+  }
+
+  function updateRechargeTrend() {
+    const isZero = rechargeAmount.valueAsNumber === 0;
+    noRecharges.hidden = !isZero;
+    rechargeTrend.disabled = isZero;
+    if (isZero) {
+      rechargeTrend.value = noRecharges.value;
+    } else if (rechargeTrend.value === noRecharges.value) {
+      rechargeTrend.value = "";
+    }
+  }
 
   function predictProfile() {
-    const profile = Object.fromEntries(fields.map(({ feature, control }) => {
-      let value = control.value;
-      if (feature.kind === "charge") {
-        value = control.valueAsNumber / INR_PER_USD;
-      } else if (feature.kind === "count") {
-        value = control.valueAsNumber;
-      }
-      return [feature.key, value];
-    }));
+    const profile = Object.fromEntries(fields.map(({ feature, control }) => [
+      feature.key, feature.kind === "choice" ? control.value : control.valueAsNumber,
+    ]));
     return globalThis.predictChurn(profile, model);
   }
 
   function loadSample() {
-    for (const { feature, control } of fields) {
-      const value = model.sample[feature.key];
-      control.value = feature.kind === "charge" ? (value * INR_PER_USD).toFixed(2) : value;
+    if (!form.querySelector('input[name="operator"]:checked')) {
+      element("operator-airtel").checked = true;
     }
+    for (const { feature, control } of fields) {
+      control.value = model.sample[feature.key];
+    }
+    updateOperator();
+    updateRechargeTrend();
     sampleLabel.hidden = false;
     message.hidden = true;
     renderPrediction(predictProfile());
   }
 
-  function markEdited() {
+  function markEdited(event) {
+    if (event.target.name === "operator") {
+      updateOperator();
+      return;
+    }
+    if (event.target === rechargeAmount) {
+      updateRechargeTrend();
+    }
     sampleLabel.hidden = true;
     message.hidden = true;
     if (!element("prediction-result").hidden) {
@@ -191,10 +227,16 @@ function setupModel(model) {
     for (const { control } of fields) {
       control.value = "";
     }
+    const selected = form.querySelector('input[name="operator"]:checked');
+    if (selected) {
+      selected.checked = false;
+    }
+    updateOperator();
+    updateRechargeTrend();
     sampleLabel.hidden = true;
     message.hidden = true;
-    showEmpty("Ready to predict", "Complete the customer profile and select Predict churn.");
-    fields[0].control.focus();
+    showEmpty("Ready to predict", "Complete the subscriber profile and select Predict churn.");
+    element("operator-airtel").focus();
   });
   element("sample-button").addEventListener("click", loadSample);
   element("profile-fields").disabled = false;

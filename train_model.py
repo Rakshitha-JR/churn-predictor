@@ -1,12 +1,13 @@
-"""Train a churn model on the OpenML release of the MLC++ telecom dataset."""
+"""Train a prepaid SIM inactivity model on the South Asian telecom case study."""
 
 import argparse
+import csv
 import json
 import math
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
-from scipy.io import arff
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
@@ -15,40 +16,80 @@ from sklearn.model_selection import train_test_split
 ROOT = Path(__file__).resolve().parent
 SEED = 42
 THRESHOLD = 0.5
-FEATURES = (
-    ("international_plan", "International plan", "plan"),
-    ("voice_mail_plan", "Voicemail plan", "plan"),
-    ("number_customer_service_calls", "Customer service calls", "count"),
-    ("total_intl_calls", "International calls", "count"),
-    ("total_day_charge", "Daytime call charges", "charge"),
-    ("total_eve_charge", "Evening call charges", "charge"),
-    ("total_night_charge", "Nighttime call charges", "charge"),
-    ("total_intl_charge", "International call charges", "charge"),
+SAMPLE_SIZE = 6500
+PROFILE_MONTHS = (6, 7, 8)
+TARGET_MONTH = 9
+TREND_OPTIONS = ("Down ≥50%", "Down <50%", "Same or higher")
+VOICE_COLUMNS = ("total_ic_mou", "total_og_mou")
+DATA_COLUMNS = ("vol_2g_mb", "vol_3g_mb")
+SOURCE_COLUMNS = (
+    "aon",
+    "loc_og_t2c_mou_8",
+    *(f"total_rech_amt_{month}" for month in PROFILE_MONTHS),
+    *(f"{column}_{month}" for column in VOICE_COLUMNS + DATA_COLUMNS
+      for month in (*PROFILE_MONTHS, TARGET_MONTH)),
 )
-DOMESTIC_CHARGES = ("total_day_charge", "total_eve_charge", "total_night_charge")
-PLAN_OPTIONS = ("No", "Yes")
+FEATURES = (
+    ("tenure_months", "Time on this SIM", "months", ()),
+    ("recharge_amount", "Recharge spend", "charge", ()),
+    ("recharge_trend", "Recharge trend", "choice", ("No recharges", *TREND_OPTIONS)),
+    ("voice_trend", "Voice call trend", "choice", ("No voice calls", *TREND_OPTIONS)),
+    ("data_trend", "Mobile data trend", "choice", ("No data use", *TREND_OPTIONS)),
+    ("support_call", "Called customer care", "choice", ("No", "Yes")),
+)
+SAMPLE_PROFILE = {
+    "tenure_months": 18,
+    "recharge_amount": 199,
+    "recharge_trend": "Down ≥50%",
+    "voice_trend": "Down ≥50%",
+    "data_trend": "No data use",
+    "support_call": "Yes",
+}
 
 
-def read_profiles(source):
-    raw, _ = arff.loadarff(source)
-    missing = {"class", *(key for key, _, _ in FEATURES)}.difference(raw.dtype.names)
-    if missing:
-        raise ValueError(f"Missing columns: {', '.join(sorted(missing))}")
-    columns = {}
-    for key, _, kind in FEATURES:
-        values = raw[key].astype(float)
-        if not np.isfinite(values).all() or (values < 0).any():
-            raise ValueError(f"{key} must contain finite, nonnegative numbers")
-        if kind == "plan" and not np.isin(values, (0, 1)).all():
-            raise ValueError(f"{key} must contain 0 or 1")
-        if kind == "count" and not np.equal(values, np.floor(values)).all():
-            raise ValueError(f"{key} must contain whole numbers")
-        columns[key] = values
-    target = raw["class"].astype(float)
-    if set(target) != {0, 1}:
-        raise ValueError("The class column must contain both 0 and 1")
-    domestic_charge = sum(columns[key] for key in DOMESTIC_CHARGES)
-    return np.column_stack([*columns.values(), domestic_charge]), target.astype(int)
+def trend(previous, earlier, current):
+    usual = (previous + earlier) / 2
+    if current == 0:
+        return 0
+    if current <= usual / 2:
+        return 1
+    if current < usual:
+        return 2
+    return 3
+
+
+def read_profiles(source, limit=SAMPLE_SIZE):
+    profiles = []
+    outcomes = []
+    with source.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        missing = set(SOURCE_COLUMNS).difference(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"Missing columns: {', '.join(sorted(missing))}")
+        for line_number, row in enumerate(islice(reader, limit), start=2):
+            try:
+                metrics = {key: float(row[key].strip() or "0") for key in SOURCE_COLUMNS}
+                if any(not math.isfinite(value) or value < 0 for value in metrics.values()):
+                    raise ValueError("Expected finite, nonnegative activity values")
+            except (AttributeError, ValueError) as error:
+                raise ValueError(f"Invalid data on line {line_number}") from error
+            recharge = [metrics[f"total_rech_amt_{month}"] for month in PROFILE_MONTHS]
+            voice = [sum(metrics[f"{key}_{month}"] for key in VOICE_COLUMNS) for month in PROFILE_MONTHS]
+            data = [sum(metrics[f"{key}_{month}"] for key in DATA_COLUMNS) for month in PROFILE_MONTHS]
+            profiles.append([
+                math.floor(metrics["aon"] / 30),
+                recharge[-1],
+                trend(*recharge),
+                trend(*voice),
+                trend(*data),
+                int(metrics["loc_og_t2c_mou_8"] > 0),
+            ])
+            outcomes.append(int(all(
+                metrics[f"{key}_{TARGET_MONTH}"] == 0 for key in VOICE_COLUMNS + DATA_COLUMNS
+            )))
+    if len(profiles) != limit or len(set(outcomes)) != 2:
+        raise ValueError(f"Expected {limit:,} complete profiles with both outcomes")
+    return np.asarray(profiles), np.asarray(outcomes)
 
 
 def export_tree(tree):
@@ -86,27 +127,19 @@ def train_model(source):
     probabilities = estimator.predict_proba(test)[:, 1]
     predictions = probabilities >= THRESHOLD
     features = []
-    for index, (key, label, kind) in enumerate(FEATURES):
+    for index, (key, label, kind, options) in enumerate(FEATURES):
         feature = {"key": key, "label": label, "kind": kind}
-        if kind == "plan":
-            feature["options"] = list(PLAN_OPTIONS)
+        if options:
+            feature["options"] = list(options)
         else:
             feature["min"] = float(np.min(train[:, index]))
             feature["max"] = float(np.max(train[:, index]))
         features.append(feature)
 
-    training_scores = estimator.predict_proba(train)[:, 1]
-    sample_row = train[np.argmin(np.abs(training_scores - 0.85))]
-    sample = {
-        key: PLAN_OPTIONS[int(value)] if kind == "plan" else float(value)
-        for (key, _, kind), value in zip(FEATURES, sample_row)
-    }
     prior_stay, prior_churn = estimator.init_.class_prior_
     model = {
         "features": features,
-        "domesticChargeInputs": list(DOMESTIC_CHARGES),
-        "domesticChargeLabel": "Domestic call charges",
-        "sample": sample,
+        "sample": SAMPLE_PROFILE,
         "intercept": math.log(prior_churn / prior_stay),
         "learningRate": estimator.learning_rate,
         "threshold": THRESHOLD,
@@ -126,7 +159,7 @@ def train_model(source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=ROOT / "mlc-churn.arff")
+    parser.add_argument("--data", type=Path, default=ROOT / "south-asia-telecom.csv")
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "model-data.js")
     args = parser.parse_args()
     try:

@@ -7,7 +7,7 @@ globalThis.predictChurn = function predictChurn(profile, model = globalThis.chur
   const outsideTrainingRange = [];
   const values = model.features.map((feature) => {
     const input = profile[feature.key];
-    if (feature.kind === "plan") {
+    if (feature.kind === "choice") {
       const value = feature.options.indexOf(input);
       if (value === -1) {
         throw new Error(`Select a valid option for ${feature.label.toLowerCase()}.`);
@@ -15,7 +15,7 @@ globalThis.predictChurn = function predictChurn(profile, model = globalThis.chur
       return value;
     }
     if (typeof input !== "number" || !Number.isFinite(Math.fround(input)) || input < 0
-        || (feature.kind === "count" && !Number.isInteger(input))) {
+        || (feature.kind === "months" && !Number.isInteger(input))) {
       throw new Error(`Enter a valid value for ${feature.label.toLowerCase()}.`);
     }
     if (input < feature.min || input > feature.max) {
@@ -24,11 +24,10 @@ globalThis.predictChurn = function predictChurn(profile, model = globalThis.chur
     return input;
   });
 
-  const domesticCharge = model.domesticChargeInputs.reduce((total, key) => total + profile[key], 0);
-  if (!Number.isFinite(Math.fround(domesticCharge))) {
-    throw new Error("Enter a smaller total for domestic call charges.");
+  if ((profile.recharge_amount === 0) !== (profile.recharge_trend === "No recharges")) {
+    throw new Error("Match the recharge trend to the amount spent in the last 30 days.");
   }
-  const inputs = [...values, domesticCharge].map(Math.fround);
+  const inputs = values.map(Math.fround);
   const impacts = Array(inputs.length).fill(0);
   let logit = model.intercept;
   for (const tree of model.trees) {
@@ -55,12 +54,6 @@ globalThis.predictChurn = function predictChurn(profile, model = globalThis.chur
   const factors = model.features.map(({ key, label, kind }, index) => ({
     label, kind, value: profile[key], impact: impacts[index],
   }));
-  factors.push({
-    label: model.domesticChargeLabel,
-    kind: "charge",
-    value: domesticCharge,
-    impact: impacts[values.length],
-  });
   factors.sort((first, second) => Math.abs(second.impact) - Math.abs(first.impact));
   return { probability, predictsChurn, risk, factors, outsideTrainingRange };
 };

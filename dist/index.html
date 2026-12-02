@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Estimate telecom customer churn risk and see which account details drive the prediction.">
+  <meta name="description" content="Estimate prepaid SIM inactivity risk from recharge and mobile usage for an Airtel or Jio profile.">
   <meta name="theme-color" content="#112135">
-  <title>ChurnScope · Customer churn predictor</title>
+  <title>ChurnScope · Prepaid SIM churn predictor</title>
   <link rel="stylesheet" href="styles.css">
   <script src="model-data.js" defer></script>
   <script src="predict.js" defer></script>
@@ -40,15 +40,15 @@
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Churn predictor</strong></div>
-      <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg> MLC++ telecom model</span>
+      <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg> India · Prepaid SIM</span>
     </header>
 
     <main id="main" class="main" tabindex="-1">
       <section id="prediction-view" aria-labelledby="prediction-title">
         <header class="page-heading">
           <div>
-            <h1 id="prediction-title" tabindex="-1">Customer churn predictor</h1>
-            <p>Estimate a telecom customer’s likelihood of cancelling their service.</p>
+            <h1 id="prediction-title" tabindex="-1">Prepaid SIM churn predictor</h1>
+            <p>Estimate whether an Airtel or Jio SIM may go inactive next month.</p>
           </div>
           <button class="button secondary" type="button" id="sample-button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h4"/></svg>
@@ -63,56 +63,62 @@
           <section class="card profile-card" aria-labelledby="profile-title">
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg></span>
-              <div><h2 id="profile-title">Customer profile</h2><p>Use counts and charges from the same billing period.</p></div>
+              <div><h2 id="profile-title">Subscriber profile</h2><p>Use activity from the last 30 days.</p></div>
               <span class="sample-label" id="sample-label" hidden>Sample</span>
             </header>
 
             <form id="profile-form" autocomplete="off">
               <fieldset id="profile-fields" disabled>
-                <legend class="sr-only">Customer details</legend>
+                <legend class="sr-only">Prepaid SIM details</legend>
                 <fieldset class="form-section">
-                  <legend>Plans and activity</legend>
+                  <legend>Mobile operator</legend>
+                  <div class="operator-options">
+                    <label class="operator-option">
+                      <input type="radio" id="operator-airtel" name="operator" value="airtel" required>
+                      <span class="operator-initial airtel" aria-hidden="true">A</span><span>Airtel</span>
+                    </label>
+                    <label class="operator-option">
+                      <input type="radio" id="operator-jio" name="operator" value="jio" required>
+                      <span class="operator-initial jio" aria-hidden="true">J</span><span>Jio</span>
+                    </label>
+                  </div>
+                  <a class="text-link operator-link" id="operator-plan-link" href="https://www.airtel.in/recharge-online" target="_blank" rel="noopener noreferrer" hidden>View Airtel prepaid plans</a>
+                </fieldset>
+                <fieldset class="form-section">
+                  <legend>SIM and recharge</legend>
                   <div class="form-grid">
-                    <label class="field" for="international_plan">
-                      <span>International plan</span>
-                      <select id="international_plan" name="international_plan" required><option value="">Select an option</option></select>
+                    <label class="field" for="tenure_months">
+                      <span>Time on this SIM (months)</span>
+                      <input id="tenure_months" name="tenure_months" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 12" required>
                     </label>
-                    <label class="field" for="voice_mail_plan">
-                      <span>Voicemail plan</span>
-                      <select id="voice_mail_plan" name="voice_mail_plan" required><option value="">Select an option</option></select>
-                    </label>
-                    <label class="field" for="number_customer_service_calls">
-                      <span>Customer service calls</span>
-                      <input id="number_customer_service_calls" name="number_customer_service_calls" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 2" required>
-                    </label>
-                    <label class="field" for="total_intl_calls">
-                      <span>International calls</span>
-                      <input id="total_intl_calls" name="total_intl_calls" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 4" required>
+                    <label class="field" for="recharge_amount">
+                      <span>Recharge spend (INR)</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="recharge_amount" name="recharge_amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 299" required></span>
                     </label>
                   </div>
                 </fieldset>
                 <fieldset class="form-section">
-                  <legend>Call charges <span>INR</span></legend>
+                  <legend>Activity in the last 30 days</legend>
+                  <p class="field-hint" id="trend-hint">Compare recharge, calls, and data with your usual monthly activity.</p>
                   <div class="form-grid">
-                    <label class="field" for="total_day_charge">
-                      <span>Daytime</span>
-                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_day_charge" name="total_day_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 2800.00" aria-describedby="charge-currency" required></span>
+                    <label class="field" for="recharge_trend">
+                      <span>Recharge trend</span>
+                      <select id="recharge_trend" name="recharge_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
-                    <label class="field" for="total_eve_charge">
-                      <span>Evening</span>
-                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_eve_charge" name="total_eve_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 1600.00" aria-describedby="charge-currency" required></span>
+                    <label class="field" for="voice_trend">
+                      <span>Voice call trend</span>
+                      <select id="voice_trend" name="voice_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
-                    <label class="field" for="total_night_charge">
-                      <span>Nighttime</span>
-                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_night_charge" name="total_night_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 800.00" aria-describedby="charge-currency" required></span>
+                    <label class="field" for="data_trend">
+                      <span>Mobile data trend</span>
+                      <select id="data_trend" name="data_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
-                    <label class="field" for="total_intl_charge">
-                      <span>International</span>
-                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_intl_charge" name="total_intl_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 250.00" aria-describedby="charge-currency" required></span>
+                    <label class="field" for="support_call">
+                      <span>Called customer care</span>
+                      <select id="support_call" name="support_call" required><option value="">Select an option</option></select>
                     </label>
                   </div>
                 </fieldset>
-                <p class="sr-only" id="charge-currency">Enter the amount in Indian rupees.</p>
                 <div class="form-actions">
                   <button class="button clear-button" type="reset">Clear form</button>
                   <button class="button primary" type="submit">
@@ -129,24 +135,26 @@
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg></span>
               <h2 id="result-title" tabindex="-1">Churn prediction</h2>
+              <span class="operator-result" id="operator-result-label" hidden></span>
             </header>
 
             <p id="result-announcement" class="sr-only" role="status" aria-atomic="true"></p>
             <div id="result-empty" class="result-empty">
               <span class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-3m5 3V8m5 7v-5"/></svg></span>
               <strong id="empty-title">Ready to predict</strong>
-              <p id="empty-text">Complete the customer profile and select Predict churn.</p>
+              <p id="empty-text">Complete the subscriber profile and select Predict churn.</p>
             </div>
             <div id="prediction-result" hidden>
               <div class="score-panel" id="score-panel" data-risk="high">
                 <div class="score-label">
-                  <span class="score-caption" id="score-caption">Churn probability</span>
+                  <span class="score-caption" id="score-caption">Next-month inactivity risk</span>
                   <span class="risk-badge" id="risk-badge"></span>
                   <p id="risk-description"></p>
                 </div>
                 <div class="gauge" id="gauge" role="img" aria-labelledby="score-caption score-value"><span id="score-value">—</span></div>
               </div>
               <p class="range-note" id="range-note" hidden></p>
+              <p class="result-note">Airtel and Jio profiles use the same historical activity model.</p>
               <div class="factor-heading"><h3>Key risk factors</h3><span>Relative impact</span></div>
               <ul id="risk-factors" class="risk-factors"></ul>
             </div>
@@ -167,37 +175,37 @@
             <dl class="metric-grid">
               <div class="accuracy-metric"><dt>Accuracy</dt><dd><strong id="metric-accuracy">—</strong><span>Correct classifications</span></dd></div>
               <div><dt>ROC AUC</dt><dd><strong id="metric-auc">—</strong><span>Ranking performance</span></dd></div>
-              <div><dt>Precision</dt><dd><strong id="metric-precision">—</strong><span>Predicted churners who left</span></dd></div>
-              <div><dt>Recall</dt><dd><strong id="metric-recall">—</strong><span>Churners the model identified</span></dd></div>
+              <div><dt>Precision</dt><dd><strong id="metric-precision">—</strong><span>Flagged SIMs that became inactive</span></dd></div>
+              <div><dt>Recall</dt><dd><strong id="metric-recall">—</strong><span>Inactive SIMs the model identified</span></dd></div>
             </dl>
             <p class="baseline-summary" id="baseline-summary"></p>
           </section>
           <section class="card insights-card" aria-labelledby="training-title">
             <h2 id="training-title">Training data</h2>
-            <p>The gradient-boosted trees use call charges, call counts, and plan details from the synthetic MLC++ telecom dataset.</p>
+            <p>The gradient-boosted trees use a historical South Asian prepaid case-study dataset from 2014. Inputs cover June through August.</p>
             <dl class="training-details">
               <div><dt>Training customers</dt><dd id="training-count">—</dd></div>
-              <div><dt>Training churn rate</dt><dd id="training-rate">—</dd></div>
-              <div><dt>Target</dt><dd>Whether the customer churned</dd></div>
+              <div><dt>Training inactivity rate</dt><dd id="training-rate">—</dd></div>
+              <div><dt>Target</dt><dd>Zero voice and data use in September</dd></div>
             </dl>
-            <a class="text-link" href="https://www.openml.org/d/40701" target="_blank" rel="noopener noreferrer">MLC++ dataset on OpenML</a>
+            <a class="text-link" href="https://github.com/atracordis/churn_dataset" target="_blank" rel="noopener noreferrer">Telecom case-study data and glossary</a>
           </section>
           <section class="card insights-card" aria-labelledby="interpretation-title">
             <h2 id="interpretation-title">Reading a prediction</h2>
-            <p>The displayed percentage is the model’s estimated churn probability. Risk bands group the underlying score as low, moderate, or high.</p>
+            <p>The score estimates zero incoming calls, outgoing calls, and mobile data use next month. The selected operator sets the official plan link.</p>
             <div class="thresholds">
               <span class="risk-badge low" id="band-low"></span>
               <span class="risk-badge moderate" id="band-moderate"></span>
               <span class="risk-badge high" id="band-high"></span>
             </div>
-            <p>The bars rank factors by how strongly they move the score relative to the training average. Domestic call charges combine daytime, evening, and nighttime charges.</p>
+            <p>The bars rank factors by how strongly they move the score relative to the training average. Accuracy reflects the historical test set. Current Airtel and Jio outcomes would need separate validation.</p>
           </section>
         </div>
       </section>
 
       <footer class="footer">
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z"/><path d="m9 12 2 2 4-4"/></svg> Customer details stay in this browser.</span>
-        <span>Demo model trained on synthetic MLC++ telecom data.</span>
+        <span>Exploratory model trained on historical prepaid activity.</span>
       </footer>
     </main>
   </div>

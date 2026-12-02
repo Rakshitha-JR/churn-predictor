@@ -1,207 +1,146 @@
-"""Train and export the logistic regression used by the browser app."""
+"""Train a churn model on the OpenML release of the MLC++ telecom dataset."""
 
 import argparse
-import csv
 import json
 import math
-import random
-from collections import Counter
-from itertools import groupby
-from operator import mul
 from pathlib import Path
-from statistics import fmean, pstdev
+
+import numpy as np
+from scipy.io import arff
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
+from sklearn.model_selection import train_test_split
 
 
 ROOT = Path(__file__).resolve().parent
+SEED = 42
 THRESHOLD = 0.5
 FEATURES = (
-    ("tenure", "Tenure", ()),
-    ("MonthlyCharges", "Monthly charges", ()),
-    ("Contract", "Contract type", ("Month-to-month", "One year", "Two year")),
-    (
-        "PaymentMethod",
-        "Payment method",
-        ("Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"),
-    ),
-    ("InternetService", "Internet service", ("DSL", "Fiber optic", "No")),
-    ("TechSupport", "Tech support", ("No", "Yes", "No internet service")),
-    ("OnlineSecurity", "Online security", ("No", "Yes", "No internet service")),
-    ("PaperlessBilling", "Paperless billing", ("No", "Yes")),
+    ("international_plan", "International plan", "plan"),
+    ("voice_mail_plan", "Voicemail plan", "plan"),
+    ("number_customer_service_calls", "Customer service calls", "count"),
+    ("total_intl_calls", "International calls", "count"),
+    ("total_day_charge", "Daytime call charges", "charge"),
+    ("total_eve_charge", "Evening call charges", "charge"),
+    ("total_night_charge", "Nighttime call charges", "charge"),
+    ("total_intl_charge", "International call charges", "charge"),
 )
+DOMESTIC_CHARGES = ("total_day_charge", "total_eve_charge", "total_night_charge")
+PLAN_OPTIONS = ("No", "Yes")
 
 
-def read_profiles(path):
-    with path.open(encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        required = {"Churn", *(key for key, _, _ in FEATURES)}
-        missing = required.difference(reader.fieldnames or [])
-        if missing:
-            raise ValueError(f"Missing columns: {', '.join(sorted(missing))}")
-
-        profiles = []
-        for line, row in enumerate(reader, start=2):
-            try:
-                label = row["Churn"].strip()
-                if label not in ("Yes", "No"):
-                    raise ValueError("Churn must be Yes or No")
-                values = []
-                for key, _, categories in FEATURES:
-                    raw = row[key].strip()
-                    if categories:
-                        if raw not in categories:
-                            raise ValueError(f"Unknown {key} value: {raw!r}")
-                        values.append(raw)
-                    else:
-                        value = float(raw)
-                        if not math.isfinite(value) or value < 0:
-                            raise ValueError(f"{key} must be a finite, nonnegative number")
-                        values.append(value)
-            except (AttributeError, ValueError) as error:
-                raise ValueError(f"Row {line}: {error}") from error
-            profiles.append((values, int(label == "Yes")))
-    return profiles
+def read_profiles(source):
+    raw, _ = arff.loadarff(source)
+    missing = {"class", *(key for key, _, _ in FEATURES)}.difference(raw.dtype.names)
+    if missing:
+        raise ValueError(f"Missing columns: {', '.join(sorted(missing))}")
+    columns = {}
+    for key, _, kind in FEATURES:
+        values = raw[key].astype(float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"{key} must contain finite, nonnegative numbers")
+        if kind == "plan" and not np.isin(values, (0, 1)).all():
+            raise ValueError(f"{key} must contain 0 or 1")
+        if kind == "count" and not np.equal(values, np.floor(values)).all():
+            raise ValueError(f"{key} must contain whole numbers")
+        columns[key] = values
+    target = raw["class"].astype(float)
+    if set(target) != {0, 1}:
+        raise ValueError("The class column must contain both 0 and 1")
+    domestic_charge = sum(columns[key] for key in DOMESTIC_CHARGES)
+    return np.column_stack([*columns.values(), domestic_charge]), target.astype(int)
 
 
-def split_profiles(profiles):
-    rng = random.Random(42)
-    train, test = [], []
-    for label in (0, 1):
-        group = [row for row in profiles if row[1] == label]
-        if len(group) < 2:
-            raise ValueError("Training requires at least two records for each churn label")
-        rng.shuffle(group)
-        test_count = max(1, round(len(group) * 0.2))
-        test.extend(group[:test_count])
-        train.extend(group[test_count:])
-    return train, test
-
-
-def fit_encoder(train):
-    features = []
-    for index, (key, label, categories) in enumerate(FEATURES):
-        values = [profile[index] for profile, _ in train]
-        if categories:
-            counts = Counter(values)
-            features.append({
-                "key": key,
-                "label": label,
-                "categories": list(categories),
-                "means": [counts[category] / len(values) for category in categories],
-            })
-        else:
-            features.append({
-                "key": key,
-                "label": label,
-                "mean": fmean(values),
-                "scale": pstdev(values) or 1,
-                "min": min(values),
-                "max": max(values),
-            })
-    return features
-
-
-def encode(profile, features):
-    encoded = []
-    for value, feature in zip(profile, features):
-        if "categories" in feature:
-            encoded.extend(int(value == category) for category in feature["categories"])
-        else:
-            encoded.append((value - feature["mean"]) / feature["scale"])
-    return encoded
-
-
-def sigmoid(logit):
-    if logit < 0:
-        exponential = math.exp(logit)
-        return exponential / (1 + exponential)
-    return 1 / (1 + math.exp(-logit))
-
-
-def fit_logistic_regression(rows, labels):
-    """Minimize mean cross-entropy plus an L2 penalty with batch gradient descent."""
-    columns = tuple(zip(*rows))
-    weights = [0.0] * len(columns)
-    intercept = 0.0
-    step = 1.0
-    penalty = 0.002
-    count = len(labels)
-    for _ in range(500):
-        residuals = [
-            sigmoid(intercept + sum(map(mul, row, weights))) - label
-            for row, label in zip(rows, labels)
-        ]
-        intercept -= step * sum(residuals) / count
-        weights = [
-            weight - step * (sum(map(mul, column, residuals)) / count + penalty * weight)
-            for weight, column in zip(weights, columns)
-        ]
-    return intercept, weights
-
-
-def evaluate(scored):
-    negatives = true_positive = true_negative = predicted_positive = positives = 0
-    positive_wins = 0.0
-    for probability, group in groupby(sorted(scored), key=lambda pair: pair[0]):
-        labels = [label for _, label in group]
-        group_positive = sum(labels)
-        group_negative = len(labels) - group_positive
-        positive_wins += group_positive * (negatives + group_negative / 2)
-        negatives += group_negative
-        positives += group_positive
-        if probability >= THRESHOLD:
-            true_positive += group_positive
-            predicted_positive += len(labels)
-        else:
-            true_negative += group_negative
-    return {
-        "auc": positive_wins / (positives * negatives),
-        "accuracy": (true_positive + true_negative) / len(scored),
-        "precision": true_positive / predicted_positive if predicted_positive else 0,
-        "recall": true_positive / positives,
-    }
+def export_tree(tree):
+    # Average each subtree's leaf outputs over its training samples.
+    # The difference between a parent and child attributes the split's effect.
+    values = tree.value[:, 0, 0].copy()
+    nodes = [None] * tree.node_count
+    for index in reversed(range(tree.node_count)):
+        left = int(tree.children_left[index])
+        right = int(tree.children_right[index])
+        if left == -1:
+            nodes[index] = {"value": float(values[index])}
+            continue
+        counts = tree.weighted_n_node_samples
+        values[index] = (values[left] * counts[left] + values[right] * counts[right]) / counts[index]
+        nodes[index] = {
+            "value": float(values[index]),
+            "feature": int(tree.feature[index]),
+            "threshold": float(tree.threshold[index]),
+            "left": left,
+            "right": right,
+        }
+    return nodes
 
 
 def train_model(source):
-    profiles = read_profiles(source)
-    train, test = split_profiles(profiles)
-    features = fit_encoder(train)
-    train_rows = [encode(profile, features) for profile, _ in train]
-    train_labels = [label for _, label in train]
-    intercept, weights = fit_logistic_regression(train_rows, train_labels)
-    scored = [
-        (sigmoid(intercept + sum(map(mul, encode(profile, features), weights))), label)
-        for profile, label in test
-    ]
+    profiles, target = read_profiles(source)
+    train, test, train_labels, test_labels = train_test_split(
+        profiles, target, test_size=0.2, stratify=target, random_state=SEED,
+    )
+    estimator = GradientBoostingClassifier(
+        n_estimators=100, max_depth=4, min_samples_leaf=8, random_state=SEED,
+    )
+    estimator.fit(train, train_labels)
+    probabilities = estimator.predict_proba(test)[:, 1]
+    predictions = probabilities >= THRESHOLD
+    features = []
+    for index, (key, label, kind) in enumerate(FEATURES):
+        feature = {"key": key, "label": label, "kind": kind}
+        if kind == "plan":
+            feature["options"] = list(PLAN_OPTIONS)
+        else:
+            feature["min"] = float(np.min(train[:, index]))
+            feature["max"] = float(np.max(train[:, index]))
+        features.append(feature)
 
-    offset = 0
-    for feature in features:
-        size = len(feature.get("categories", [])) or 1
-        feature["weights"] = weights[offset:offset + size]
-        offset += size
-
-    return {
+    training_scores = estimator.predict_proba(train)[:, 1]
+    sample_row = train[np.argmin(np.abs(training_scores - 0.85))]
+    sample = {
+        key: PLAN_OPTIONS[int(value)] if kind == "plan" else float(value)
+        for (key, _, kind), value in zip(FEATURES, sample_row)
+    }
+    prior_stay, prior_churn = estimator.init_.class_prior_
+    model = {
         "features": features,
-        "intercept": intercept,
+        "domesticChargeInputs": list(DOMESTIC_CHARGES),
+        "domesticChargeLabel": "Domestic call charges",
+        "sample": sample,
+        "intercept": math.log(prior_churn / prior_stay),
+        "learningRate": estimator.learning_rate,
         "threshold": THRESHOLD,
         "lowRiskCutoff": 0.3,
         "counts": {"total": len(profiles), "train": len(train), "test": len(test)},
-        "trainingChurnRate": fmean(train_labels),
-        "metrics": evaluate(scored),
+        "trainingChurnRate": float(np.mean(train_labels)),
+        "metrics": {
+            "auc": roc_auc_score(test_labels, probabilities),
+            "accuracy": accuracy_score(test_labels, predictions),
+            "precision": precision_score(test_labels, predictions, zero_division=0),
+            "recall": recall_score(test_labels, predictions),
+            "alwaysStayAccuracy": float(np.mean(test_labels == 0)),
+        },
     }
+    return model, [export_tree(estimator.tree_) for estimator in estimator.estimators_[:, 0]]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=ROOT / "ibm-telco.csv")
+    parser.add_argument("--data", type=Path, default=ROOT / "mlc-churn.arff")
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "model-data.js")
     args = parser.parse_args()
     try:
-        model = train_model(args.data)
+        model, trees = train_model(args.data)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Training failed: {error}\n")
     model_json = json.dumps(model, indent=2, allow_nan=False)
+    tree_json = ",\n".join("  " + json.dumps(tree, separators=(",", ":"), allow_nan=False) for tree in trees)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(f"globalThis.churnModel = {model_json};\n", encoding="utf-8")
+    args.output.write_text(
+        f"globalThis.churnModel = {model_json};\n"
+        f"globalThis.churnModel.trees = [\n{tree_json}\n];\n",
+        encoding="utf-8",
+    )
     print(json.dumps({"counts": model["counts"], "metrics": model["metrics"]}, indent=2))
 
 

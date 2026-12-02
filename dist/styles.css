@@ -78,12 +78,9 @@ h1 { font-size: clamp(2rem, 3.3vw, 2.8rem); font-weight: 745; line-height: 1.12;
 fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .94rem .86rem; }
 .field { display: grid; min-width: 0; align-content: start; gap: .35rem; font-size: .875rem; font-weight: 640; }
-.field-unit { color: var(--muted); font-weight: 500; }
 .input-group { position: relative; display: flex; align-items: center; }
 .input-group > span { position: absolute; color: var(--muted); font-size: .8rem; font-weight: 500; pointer-events: none; }
-.unit-end > span { right: .64rem; }
 .unit-start > span { left: .68rem; }
-.unit-end > input { padding-right: 3.8rem; }
 .unit-start > input { padding-left: 1.6rem; }
 input, select { width: 100%; min-width: 0; min-height: 2.68rem; padding: .46rem .66rem; border: 1px solid #ccd9d0; border-radius: .48rem; background: var(--surface); font-weight: 500; }
 input::placeholder { color: #6c7d72; }
@@ -166,6 +163,7 @@ select:disabled { opacity: 1; color: var(--muted); background-color: #f3f6f4; ba
 .metric-grid dt { font-size: .85rem; font-weight: 660; }
 .metric-grid strong { color: var(--green-dark); font-size: 1.75rem; font-weight: 750; letter-spacing: -.06em; }
 .metric-grid span { display: block; color: var(--muted); font-size: .78rem; }
+.insights-card .baseline-summary { margin-top: .85rem; font-size: .86rem; }
 .training-details { display: grid; gap: .5rem; margin: 1rem 0; }
 .training-details > div { display: flex; justify-content: space-between; gap: .65rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); font-size: .87rem; }
 .training-details dt { color: var(--muted); }

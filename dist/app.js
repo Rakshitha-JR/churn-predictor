@@ -11,44 +11,16 @@ const scorePercent = new Intl.NumberFormat("en-US", {
 const INR_PER_USD = 92.9318;
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const integer = new Intl.NumberFormat("en-US");
-const sample = {
-  tenure: 4,
-  MonthlyCharges: (89.95 * INR_PER_USD).toFixed(2),
-  Contract: "Month-to-month",
-  PaymentMethod: "Electronic check",
-  InternetService: "Fiber optic",
-  PaperlessBilling: "Yes",
-  TechSupport: "No",
-  OnlineSecurity: "No",
-};
 const riskLabels = { high: "High risk", moderate: "Moderate risk", low: "Low risk" };
-const addOns = [element("TechSupport"), element("OnlineSecurity")];
 
-function displayValue(key, value) {
-  if (key === "MonthlyCharges") {
+function displayValue({ kind, value }) {
+  if (kind === "charge") {
     return rupees.format(value * INR_PER_USD);
   }
-  if (key === "tenure") {
-    return `${integer.format(value)} ${value === 1 ? "month" : "months"}`;
-  }
-  if (key === "InternetService" && value === "No") {
-    return "No internet service";
+  if (kind === "count") {
+    return integer.format(value);
   }
   return value;
-}
-
-function syncInternetOptions() {
-  const noInternet = element("InternetService").value === "No";
-  for (const select of addOns) {
-    const option = select.querySelector('option[value="No internet service"]');
-    option.hidden = !noInternet;
-    select.disabled = noInternet;
-    if (noInternet) {
-      select.value = option.value;
-    } else if (select.value === option.value) {
-      select.value = "";
-    }
-  }
 }
 
 function renderFactor(factor) {
@@ -59,7 +31,7 @@ function renderFactor(factor) {
   name.textContent = factor.label;
   const value = document.createElement("span");
   value.className = "factor-value";
-  value.textContent = displayValue(factor.key, factor.value);
+  value.textContent = displayValue(factor);
   detail.append(name, value);
 
   const impact = document.createElement("span");
@@ -108,6 +80,7 @@ function renderInsights(model) {
   const threshold = percent.format(model.threshold);
   const lowCutoff = percent.format(model.lowRiskCutoff);
   element("holdout-summary").textContent = `Evaluated on ${integer.format(model.counts.test)} held-out customers. Classification metrics use a ${threshold} churn threshold.`;
+  element("baseline-summary").textContent = `Predicting every customer would stay scored ${percent.format(model.metrics.alwaysStayAccuracy)} accuracy on this test set.`;
   element("metric-auc").textContent = model.metrics.auc.toFixed(2);
   for (const name of ["accuracy", "precision", "recall"]) {
     element(`metric-${name}`).textContent = percent.format(model.metrics[name]);
@@ -143,37 +116,37 @@ function setupModel(model) {
   const form = element("profile-form");
   const sampleLabel = element("sample-label");
   const message = element("form-message");
-  const controls = model.features.map((feature) => element(feature.key));
-  for (const feature of model.features) {
-    for (const category of feature.categories ?? []) {
-      const option = new Option(displayValue(feature.key, category), category);
-      element(feature.key).add(option);
+  const fields = model.features.map((feature) => ({ feature, control: element(feature.key) }));
+  for (const { feature, control } of fields) {
+    for (const option of feature.options ?? []) {
+      control.add(new Option(option, option));
     }
   }
 
   function predictProfile() {
-    const profile = Object.fromEntries(controls.map((control) => [
-      control.name,
-      control.type === "number" ? control.valueAsNumber : control.value,
-    ]));
-    profile.MonthlyCharges /= INR_PER_USD;
+    const profile = Object.fromEntries(fields.map(({ feature, control }) => {
+      let value = control.value;
+      if (feature.kind === "charge") {
+        value = control.valueAsNumber / INR_PER_USD;
+      } else if (feature.kind === "count") {
+        value = control.valueAsNumber;
+      }
+      return [feature.key, value];
+    }));
     return globalThis.predictChurn(profile, model);
   }
 
   function loadSample() {
-    for (const control of controls) {
-      control.value = sample[control.name];
+    for (const { feature, control } of fields) {
+      const value = model.sample[feature.key];
+      control.value = feature.kind === "charge" ? (value * INR_PER_USD).toFixed(2) : value;
     }
-    syncInternetOptions();
     sampleLabel.hidden = false;
     message.hidden = true;
     renderPrediction(predictProfile());
   }
 
-  function markEdited(event) {
-    if (event.target.id === "InternetService") {
-      syncInternetOptions();
-    }
+  function markEdited() {
     sampleLabel.hidden = true;
     message.hidden = true;
     if (!element("prediction-result").hidden) {
@@ -198,14 +171,13 @@ function setupModel(model) {
   });
   form.addEventListener("reset", (event) => {
     event.preventDefault();
-    for (const control of controls) {
+    for (const { control } of fields) {
       control.value = "";
     }
-    syncInternetOptions();
     sampleLabel.hidden = true;
     message.hidden = true;
     showEmpty("Ready to predict", "Complete the customer profile and select Predict churn.");
-    element("tenure").focus();
+    fields[0].control.focus();
   });
   element("sample-button").addEventListener("click", loadSample);
   element("profile-fields").disabled = false;

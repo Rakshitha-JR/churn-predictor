@@ -23,8 +23,10 @@ function displayValue({ kind, value }) {
   return value;
 }
 
-function renderFactor(factor) {
+function renderFactor(factor, strongestImpact) {
   const row = document.createElement("li");
+  const raisesRisk = factor.impact > 0;
+  row.className = raisesRisk ? "factor-row" : "factor-row lower";
   const detail = document.createElement("div");
   const name = document.createElement("span");
   name.className = "factor-name";
@@ -35,10 +37,13 @@ function renderFactor(factor) {
   detail.append(name, value);
 
   const impact = document.createElement("span");
-  const raisesRisk = factor.impact > 0;
-  impact.className = raisesRisk ? "factor-impact" : "factor-impact lower";
+  impact.className = "factor-impact";
   impact.textContent = raisesRisk ? "Raises risk" : "Lowers risk";
-  row.append(detail, impact);
+  const meter = document.createElement("span");
+  meter.className = "factor-meter";
+  meter.setAttribute("aria-hidden", "true");
+  meter.style.setProperty("--impact-width", `${100 * Math.abs(factor.impact) / strongestImpact}%`);
+  row.append(detail, impact, meter);
   return row;
 }
 
@@ -57,7 +62,7 @@ function renderPrediction(prediction) {
     ? "Predicted to leave."
     : "Predicted to stay.";
   element("score-panel").dataset.risk = prediction.risk;
-  element("gauge").style.setProperty("--gauge-angle", `${prediction.probability * 180}deg`);
+  element("gauge").style.setProperty("--gauge-angle", `${prediction.probability * 360}deg`);
   element("score-value").textContent = score;
   element("risk-badge").textContent = riskText;
   element("risk-description").textContent = interpretation;
@@ -70,7 +75,8 @@ function renderPrediction(prediction) {
     : "";
 
   const rows = prediction.factors.filter((factor) => Math.abs(factor.impact) > 1e-9).slice(0, 3);
-  element("risk-factors").replaceChildren(...rows.map(renderFactor));
+  const strongestImpact = Math.abs(rows[0]?.impact ?? 0);
+  element("risk-factors").replaceChildren(...rows.map((factor) => renderFactor(factor, strongestImpact)));
   element("result-empty").hidden = true;
   element("prediction-result").hidden = false;
   element("result-announcement").textContent = `${score} estimated churn probability. ${riskText}. ${interpretation}`;
@@ -93,23 +99,32 @@ function renderInsights(model) {
 }
 
 function setupNavigation() {
-  const buttons = document.querySelectorAll("[data-view]");
-  for (const button of buttons) {
-    button.addEventListener("click", () => {
-      const view = button.dataset.view;
-      for (const tab of buttons) {
-        const active = button === tab;
-        element(`${tab.dataset.view}-view`).hidden = !active;
-        if (active) {
-          tab.setAttribute("aria-current", "page");
-        } else {
-          tab.removeAttribute("aria-current");
-        }
+  const links = Array.from(document.querySelectorAll("[data-view]"));
+
+  function showView(followedLink) {
+    const fragment = window.location.hash;
+    const current = fragment ? links.find((link) => link.hash === fragment) : links[0];
+    if (!current) {
+      return;
+    }
+    for (const link of links) {
+      const active = link === current;
+      element(`${link.dataset.view}-view`).hidden = !active;
+      if (active) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
       }
-      element("breadcrumb-current").textContent = button.textContent.trim();
-      element(`${view}-title`).focus();
-    });
+    }
+    element("breadcrumb-current").textContent = current.textContent.trim();
+    if (followedLink) {
+      element(`${current.dataset.view}-title`).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
   }
+
+  window.addEventListener("hashchange", () => showView(true));
+  showView(false);
 }
 
 function setupModel(model) {
@@ -161,8 +176,10 @@ function setupModel(model) {
     try {
       message.hidden = true;
       renderPrediction(predictProfile());
-      if (window.matchMedia("(max-width: 47rem)").matches) {
-        element("result-title").focus();
+      if (window.matchMedia("(max-width: 51rem)").matches) {
+        const title = element("result-title");
+        title.focus({ preventScroll: true });
+        title.scrollIntoView({ block: "start" });
       }
     } catch (error) {
       message.textContent = error.message;

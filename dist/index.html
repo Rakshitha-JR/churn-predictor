@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Estimate telecom customer churn risk and see which account details drive the prediction.">
-  <meta name="theme-color" content="#f6f8f7">
+  <meta name="theme-color" content="#112135">
   <title>ChurnScope · Customer churn predictor</title>
   <link rel="stylesheet" href="styles.css">
   <script src="model-data.js" defer></script>
@@ -14,21 +14,21 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <aside class="sidebar">
-    <a class="brand" href="index.html" aria-label="ChurnScope home">
+    <a class="brand" href="#prediction-view" aria-label="ChurnScope home">
       <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg></span>
-      <span>Churn<span class="brand-accent">Scope</span><small>Retention analytics</small></span>
+      <span>ChurnScope<small>Retention analytics</small></span>
     </a>
 
     <nav class="nav" aria-label="Workspace">
       <span class="nav-heading">Workspace</span>
-      <button class="nav-item" type="button" data-view="prediction" aria-current="page" aria-controls="prediction-view">
+      <a class="nav-item" href="#prediction-view" data-view="prediction" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 14l4-4 3 3 5-6"/></svg>
         Churn predictor
-      </button>
-      <button class="nav-item" type="button" data-view="insights" aria-controls="insights-view">
+      </a>
+      <a class="nav-item" href="#insights-view" data-view="insights">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-3m5 3V8m5 7v-5"/></svg>
         Model insights
-      </button>
+      </a>
     </nav>
 
     <div class="model-status">
@@ -40,7 +40,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Churn predictor</strong></div>
-      <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg> MLC++ sample model</span>
+      <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg> MLC++ telecom model</span>
     </header>
 
     <main id="main" class="main" tabindex="-1">
@@ -52,7 +52,7 @@
           </div>
           <button class="button secondary" type="button" id="sample-button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h4"/></svg>
-            Load sample
+            Load sample profile
           </button>
         </header>
 
@@ -63,54 +63,62 @@
           <section class="card profile-card" aria-labelledby="profile-title">
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg></span>
-              <div><h2 id="profile-title">Customer profile</h2><p>Use call counts and charges from the same billing period.</p></div>
+              <div><h2 id="profile-title">Customer profile</h2><p>Use counts and charges from the same billing period.</p></div>
               <span class="sample-label" id="sample-label" hidden>Sample</span>
             </header>
 
             <form id="profile-form" autocomplete="off">
               <fieldset id="profile-fields" disabled>
                 <legend class="sr-only">Customer details</legend>
-                <div class="form-grid">
-                  <label class="field" for="international_plan">
-                    <span>International plan</span>
-                    <select id="international_plan" name="international_plan" required><option value="">Select an option</option></select>
-                  </label>
-                  <label class="field" for="voice_mail_plan">
-                    <span>Voicemail plan</span>
-                    <select id="voice_mail_plan" name="voice_mail_plan" required><option value="">Select an option</option></select>
-                  </label>
-                  <label class="field" for="number_customer_service_calls">
-                    <span>Customer service calls</span>
-                    <input id="number_customer_service_calls" name="number_customer_service_calls" type="number" min="0" step="1" placeholder="e.g. 2" required>
-                  </label>
-                  <label class="field" for="total_intl_calls">
-                    <span>International calls</span>
-                    <input id="total_intl_calls" name="total_intl_calls" type="number" min="0" step="1" placeholder="e.g. 4" required>
-                  </label>
-                  <label class="field" for="total_day_charge">
-                    <span>Daytime call charges</span>
-                    <span class="input-group unit-start"><span aria-hidden="true">₹</span><input id="total_day_charge" name="total_day_charge" type="number" min="0" step="0.01" placeholder="e.g. 2800.00" aria-describedby="charge-currency" required></span>
-                  </label>
-                  <label class="field" for="total_eve_charge">
-                    <span>Evening call charges</span>
-                    <span class="input-group unit-start"><span aria-hidden="true">₹</span><input id="total_eve_charge" name="total_eve_charge" type="number" min="0" step="0.01" placeholder="e.g. 1600.00" aria-describedby="charge-currency" required></span>
-                  </label>
-                  <label class="field" for="total_night_charge">
-                    <span>Nighttime call charges</span>
-                    <span class="input-group unit-start"><span aria-hidden="true">₹</span><input id="total_night_charge" name="total_night_charge" type="number" min="0" step="0.01" placeholder="e.g. 800.00" aria-describedby="charge-currency" required></span>
-                  </label>
-                  <label class="field" for="total_intl_charge">
-                    <span>International call charges</span>
-                    <span class="input-group unit-start"><span aria-hidden="true">₹</span><input id="total_intl_charge" name="total_intl_charge" type="number" min="0" step="0.01" placeholder="e.g. 250.00" aria-describedby="charge-currency" required></span>
-                  </label>
-                </div>
+                <fieldset class="form-section">
+                  <legend>Plans and activity</legend>
+                  <div class="form-grid">
+                    <label class="field" for="international_plan">
+                      <span>International plan</span>
+                      <select id="international_plan" name="international_plan" required><option value="">Select an option</option></select>
+                    </label>
+                    <label class="field" for="voice_mail_plan">
+                      <span>Voicemail plan</span>
+                      <select id="voice_mail_plan" name="voice_mail_plan" required><option value="">Select an option</option></select>
+                    </label>
+                    <label class="field" for="number_customer_service_calls">
+                      <span>Customer service calls</span>
+                      <input id="number_customer_service_calls" name="number_customer_service_calls" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 2" required>
+                    </label>
+                    <label class="field" for="total_intl_calls">
+                      <span>International calls</span>
+                      <input id="total_intl_calls" name="total_intl_calls" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 4" required>
+                    </label>
+                  </div>
+                </fieldset>
+                <fieldset class="form-section">
+                  <legend>Call charges <span>INR</span></legend>
+                  <div class="form-grid">
+                    <label class="field" for="total_day_charge">
+                      <span>Daytime</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_day_charge" name="total_day_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 2800.00" aria-describedby="charge-currency" required></span>
+                    </label>
+                    <label class="field" for="total_eve_charge">
+                      <span>Evening</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_eve_charge" name="total_eve_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 1600.00" aria-describedby="charge-currency" required></span>
+                    </label>
+                    <label class="field" for="total_night_charge">
+                      <span>Nighttime</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_night_charge" name="total_night_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 800.00" aria-describedby="charge-currency" required></span>
+                    </label>
+                    <label class="field" for="total_intl_charge">
+                      <span>International</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="total_intl_charge" name="total_intl_charge" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 250.00" aria-describedby="charge-currency" required></span>
+                    </label>
+                  </div>
+                </fieldset>
                 <p class="sr-only" id="charge-currency">Enter the amount in Indian rupees.</p>
                 <div class="form-actions">
+                  <button class="button clear-button" type="reset">Clear form</button>
                   <button class="button primary" type="submit">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg>
                     Predict churn
                   </button>
-                  <button class="button secondary reset-button" type="reset">Clear</button>
                 </div>
               </fieldset>
               <p id="form-message" class="form-message" role="alert" hidden></p>
@@ -120,7 +128,7 @@
           <section class="card result-card" aria-labelledby="result-title">
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg></span>
-              <div><h2 id="result-title" tabindex="-1">Churn prediction</h2><p>Estimated risk and the details driving it.</p></div>
+              <h2 id="result-title" tabindex="-1">Churn prediction</h2>
             </header>
 
             <p id="result-announcement" class="sr-only" role="status" aria-atomic="true"></p>
@@ -131,14 +139,15 @@
             </div>
             <div id="prediction-result" hidden>
               <div class="score-panel" id="score-panel" data-risk="high">
-                <div class="gauge" id="gauge"><div class="gauge-fill" aria-hidden="true"></div><div class="gauge-cutout" aria-hidden="true"></div><span id="score-value">—</span></div>
                 <div class="score-label">
+                  <span class="score-caption" id="score-caption">Churn probability</span>
                   <span class="risk-badge" id="risk-badge"></span>
                   <p id="risk-description"></p>
                 </div>
+                <div class="gauge" id="gauge" role="img" aria-labelledby="score-caption score-value"><span id="score-value">—</span></div>
               </div>
               <p class="range-note" id="range-note" hidden></p>
-              <div class="factor-heading"><h3>Top risk factors</h3><span>vs. training average</span></div>
+              <div class="factor-heading"><h3>Key risk factors</h3><span>Relative impact</span></div>
               <ul id="risk-factors" class="risk-factors"></ul>
             </div>
           </section>
@@ -150,12 +159,14 @@
           <div><h1 id="insights-title" tabindex="-1">Model insights</h1><p>See how the churn model was trained and evaluated.</p></div>
         </header>
         <div class="insights-layout">
-          <section class="card insights-card" aria-labelledby="evaluation-title">
-            <h2 id="evaluation-title">Holdout performance</h2>
-            <p id="holdout-summary"></p>
+          <section class="card insights-card performance-card" aria-labelledby="evaluation-title">
+            <header class="card-header">
+              <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-3m5 3V8m5 7v-5"/></svg></span>
+              <div><h2 id="evaluation-title">Holdout performance</h2><p id="holdout-summary"></p></div>
+            </header>
             <dl class="metric-grid">
+              <div class="accuracy-metric"><dt>Accuracy</dt><dd><strong id="metric-accuracy">—</strong><span>Correct classifications</span></dd></div>
               <div><dt>ROC AUC</dt><dd><strong id="metric-auc">—</strong><span>Ranking performance</span></dd></div>
-              <div><dt>Accuracy</dt><dd><strong id="metric-accuracy">—</strong><span>Correct classifications</span></dd></div>
               <div><dt>Precision</dt><dd><strong id="metric-precision">—</strong><span>Predicted churners who left</span></dd></div>
               <div><dt>Recall</dt><dd><strong id="metric-recall">—</strong><span>Churners the model identified</span></dd></div>
             </dl>
@@ -179,7 +190,7 @@
               <span class="risk-badge moderate" id="band-moderate"></span>
               <span class="risk-badge high" id="band-high"></span>
             </div>
-            <p>Each factor shows how the tree splits move the score relative to the average training score. Domestic call charges combine daytime, evening, and nighttime charges.</p>
+            <p>The bars rank factors by how strongly they move the score relative to the training average. Domestic call charges combine daytime, evening, and nighttime charges.</p>
           </section>
         </div>
       </section>

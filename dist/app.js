@@ -8,11 +8,12 @@ const scorePercent = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
   roundingMode: "trunc",
 });
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const INR_PER_USD = 92.9318;
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const integer = new Intl.NumberFormat("en-US");
 const sample = {
   tenure: 4,
-  MonthlyCharges: 89.95,
+  MonthlyCharges: (89.95 * INR_PER_USD).toFixed(2),
   Contract: "Month-to-month",
   PaymentMethod: "Electronic check",
   InternetService: "Fiber optic",
@@ -25,7 +26,7 @@ const addOns = [element("TechSupport"), element("OnlineSecurity")];
 
 function displayValue(key, value) {
   if (key === "MonthlyCharges") {
-    return currency.format(value);
+    return rupees.format(value * INR_PER_USD);
   }
   if (key === "tenure") {
     return `${integer.format(value)} ${value === 1 ? "month" : "months"}`;
@@ -150,6 +151,15 @@ function setupModel(model) {
     }
   }
 
+  function predictProfile() {
+    const profile = Object.fromEntries(controls.map((control) => [
+      control.name,
+      control.type === "number" ? control.valueAsNumber : control.value,
+    ]));
+    profile.MonthlyCharges /= INR_PER_USD;
+    return globalThis.predictChurn(profile, model);
+  }
+
   function loadSample() {
     for (const control of controls) {
       control.value = sample[control.name];
@@ -157,7 +167,7 @@ function setupModel(model) {
     syncInternetOptions();
     sampleLabel.hidden = false;
     message.hidden = true;
-    renderPrediction(globalThis.predictChurn(sample, model));
+    renderPrediction(predictProfile());
   }
 
   function markEdited(event) {
@@ -175,14 +185,9 @@ function setupModel(model) {
   form.addEventListener("change", markEdited);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const profile = Object.fromEntries(controls.map((control) => [
-      control.name,
-      control.type === "number" ? control.valueAsNumber : control.value,
-    ]));
     try {
-      const prediction = globalThis.predictChurn(profile, model);
       message.hidden = true;
-      renderPrediction(prediction);
+      renderPrediction(predictProfile());
       if (window.matchMedia("(max-width: 47rem)").matches) {
         element("result-title").focus();
       }

@@ -17,6 +17,14 @@ Use **Our company**, **Airtel**, or **Jio** as the operator. Customer IDs and op
 
 Use **Clear results** to remove the current batch from the page. Single-customer and batch scoring use the same model and risk thresholds.
 
+## Train in the browser
+
+1. Open **Train a model**. Select **Use dummy dataset** to practice, or **Download dummy CSV** to get the columns for your own file.
+2. For your own dataset, keep one row per customer or SIM and fill in **Inactive next month** with the observed outcome. Upload the labeled CSV and review any rows excluded from training.
+3. Select **Train model** to fit a decision tree and see its accuracy and recall on held-out rows. Choose **Use trained model** to score single customers or batches with it.
+
+Training and scoring run in the browser. The new model is active in the current tab. Select **Use built-in model** or reload to return to the original gradient-boosted model. Dummy results measure performance on synthetic practice records.
+
 ## Retrain the model
 
 The training script uses Python 3.11 or later and 6,500 rows from the historical South Asian telecom case study. Download the CSV or extract it from the linked archive, then save it as `south-asia-telecom.csv` alongside the script. [Case-study CSV mirror](https://github.com/kunalworldwide/Telecom-churn-case-study/blob/main/telecom_churn_data.csv) · [Dataset archive and glossary](https://github.com/atracordis/churn_dataset)

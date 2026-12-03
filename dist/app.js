@@ -30,6 +30,12 @@ function displayChoice(value) {
   return choiceLabels[value] ?? value;
 }
 
+function modelDisplayName(model) {
+  if (model.source === "dummy") return "Dummy-data model";
+  if (model.source === "upload") return "Uploaded-data model";
+  return "Built-in model";
+}
+
 function displayValue({ kind, value }) {
   if (kind === "charge") {
     return rupees.format(value);
@@ -101,6 +107,18 @@ function renderPrediction(prediction) {
 }
 
 function renderInsights(model) {
+  const isCustom = Boolean(model.source);
+  element("active-model-label").textContent = modelDisplayName(model);
+  element("result-model-name").textContent = modelDisplayName(model).toLowerCase();
+  element("model-algorithm").textContent = isCustom ? "Decision tree" : "Gradient-boosted trees";
+  const descriptions = {
+    dummy: "This decision tree was trained on synthetic practice records.",
+    upload: "This decision tree was trained on the labeled CSV you uploaded in this tab.",
+  };
+  element("training-source").textContent = descriptions[model.source]
+    ?? "The gradient-boosted trees use a historical South Asian prepaid case-study dataset from 2014. Inputs cover June through August.";
+  element("training-target").textContent = isCustom ? "Inactive next month (Yes or No)" : "Zero voice and data use in September";
+  element("training-link").hidden = isCustom;
   const threshold = percent.format(model.threshold);
   const lowCutoff = percent.format(model.lowRiskCutoff);
   element("holdout-summary").textContent = `Evaluated on ${integer.format(model.counts.test)} held-out profiles. Classification metrics use a ${threshold} inactivity threshold.`;
@@ -145,7 +163,7 @@ function setupNavigation() {
   showView(false);
 }
 
-function setupModel(model) {
+function setupModel(model, getActiveModel) {
   const form = element("profile-form");
   const sampleLabel = element("sample-label");
   const message = element("form-message");
@@ -192,7 +210,7 @@ function setupModel(model) {
     const profile = Object.fromEntries(fields.map(({ feature, control }) => [
       feature.key, feature.kind === "choice" ? control.value : control.valueAsNumber,
     ]));
-    return globalThis.predictChurn(profile, model);
+    return globalThis.predictChurn(profile, getActiveModel());
   }
 
   function loadSample() {
@@ -261,16 +279,33 @@ function setupModel(model) {
   renderInsights(model);
   updateContext();
   updateRechargeTrend();
+  return () => {
+    message.hidden = true;
+    showEmpty("Model updated", "Select Predict churn to score this customer with the active model.");
+  };
 }
 
 setupNavigation();
 if (globalThis.churnModel && globalThis.predictChurn) {
-  setupModel(globalThis.churnModel);
-  if (typeof setupBatch === "function") {
-    setupBatch(globalThis.churnModel);
-  } else {
+  const builtIn = globalThis.churnModel;
+  let active = builtIn;
+  const getActiveModel = () => active;
+  const clearSingle = setupModel(builtIn, getActiveModel);
+  const clearBatch = typeof setupBatch === "function" ? setupBatch(builtIn, getActiveModel) : undefined;
+  if (!clearBatch) {
     element("batch-error").textContent = "Batch scoring could not load. Reload the page to try again.";
     element("batch-error").hidden = false;
+  }
+  if (clearBatch && typeof setupTraining === "function") {
+    setupTraining(builtIn, getActiveModel, (model) => {
+      active = model;
+      renderInsights(model);
+      clearSingle();
+      clearBatch();
+    });
+  } else {
+    element("train-error").textContent = "Training could not load. Reload the page to try again.";
+    element("train-error").hidden = false;
   }
 } else {
   element("model-status").textContent = "Model unavailable";

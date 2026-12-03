@@ -99,14 +99,14 @@ function csvValue(column, raw) {
   return value;
 }
 
-async function scoreCsv(text, model) {
+function readCsvTable(text, requiredColumns) {
   const rows = parseCsv(text);
   const headerIndex = rows.findIndex((cells) => cells.some(Boolean));
   if (headerIndex === -1) {
     throw new Error("The CSV is empty. Download the template to get started.");
   }
   const headers = rows[headerIndex].map((header) => header.toLowerCase());
-  const columns = csvColumns(model).map((column) => {
+  const columns = requiredColumns.map((column) => {
     const header = column.header.toLowerCase();
     const index = headers.indexOf(header);
     if (index < 0 && !column.optional) {
@@ -117,6 +117,25 @@ async function scoreCsv(text, model) {
     }
     return { ...column, index };
   });
+  return { rows, headerIndex, headers, columns };
+}
+
+function csvRowProfile(cells, headers, features) {
+  if (cells.length !== headers.length) {
+    throw new Error(`Expected ${headers.length} columns. Check for unquoted commas and missing cells.`);
+  }
+  const profile = {};
+  for (const field of features) {
+    const raw = cells[field.index];
+    profile[field.key] = field.key === "recharge_trend" && !raw && profile.recharge_amount === 0
+      ? "No recharges"
+      : csvValue(field, raw);
+  }
+  return profile;
+}
+
+async function scoreCsv(text, model) {
+  const { rows, headerIndex, headers, columns } = readCsvTable(text, csvColumns(model));
   const [customerColumn, operatorColumn, ...features] = columns;
   const customers = [];
   const issues = [];
@@ -129,19 +148,10 @@ async function scoreCsv(text, model) {
     const operator = cells[operatorColumn.index] || "Our company";
     const row = index + 1;
     try {
-      if (cells.length !== headers.length) {
-        throw new Error(`Expected ${headers.length} columns. Check for unquoted commas and missing cells.`);
-      }
       if (!customerId) {
         throw new Error("Enter a customer or SIM ID.");
       }
-      const profile = {};
-      for (const field of features) {
-        const raw = cells[field.index];
-        profile[field.key] = field.key === "recharge_trend" && !raw && profile.recharge_amount === 0
-          ? "No recharges"
-          : csvValue(field, raw);
-      }
+      const profile = csvRowProfile(cells, headers, features);
       const prediction = globalThis.predictChurn(profile, model);
       customers.push({ row, customerId, operator, prediction });
     } catch (error) {
@@ -247,7 +257,7 @@ function renderBatchRow({ customerId, operator, prediction }) {
   return row;
 }
 
-function setupBatch(model) {
+function setupBatch(model, getActiveModel) {
   const file = element("batch-file");
   const example = element("batch-example");
   const filter = element("batch-filter");
@@ -259,6 +269,7 @@ function setupBatch(model) {
   const examples = exampleCsv(model);
   let scoring;
   let page = 0;
+  let runId = 0;
 
   function clearResults() {
     scoring = undefined;
@@ -316,6 +327,8 @@ function setupBatch(model) {
   }
 
   async function run(label, read) {
+    const id = ++runId;
+    const active = getActiveModel();
     file.disabled = true;
     example.disabled = true;
     error.hidden = true;
@@ -323,16 +336,21 @@ function setupBatch(model) {
     status.hidden = false;
     status.textContent = `Scoring ${label}…`;
     try {
-      scoring = await scoreCsv(await read(), model);
+      const scored = await scoreCsv(await read(), active);
+      if (id !== runId) return;
+      scoring = scored;
       renderResults();
-      status.textContent = `${label} · ${integer.format(scoring.customers.length)} scored · ${integer.format(scoring.issues.length)} to fix`;
+      status.textContent = `${label} · ${integer.format(scoring.customers.length)} scored · ${integer.format(scoring.issues.length)} to fix · ${modelDisplayName(active)}`;
     } catch (failure) {
+      if (id !== runId) return;
       status.hidden = true;
       error.textContent = failure.message;
       error.hidden = false;
     } finally {
-      file.disabled = false;
-      example.disabled = false;
+      if (id === runId) {
+        file.disabled = false;
+        example.disabled = false;
+      }
     }
   }
 
@@ -366,4 +384,12 @@ function setupBatch(model) {
   file.disabled = false;
   example.disabled = false;
   element("batch-template").disabled = false;
+  return () => {
+    runId += 1;
+    clearResults();
+    status.hidden = true;
+    error.hidden = true;
+    file.disabled = false;
+    example.disabled = false;
+  };
 }

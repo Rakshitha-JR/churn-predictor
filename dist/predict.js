@@ -1,9 +1,4 @@
-/* Run the exported gradient-boosted trees with the training feature order. */
-globalThis.predictChurn = function predictChurn(profile, model = globalThis.churnModel) {
-  if (!model) {
-    throw new Error("The model has not loaded.");
-  }
-
+function prepareChurnProfile(profile, model) {
   const outsideTrainingRange = [];
   const values = model.features.map((feature) => {
     const input = profile[feature.key];
@@ -27,7 +22,15 @@ globalThis.predictChurn = function predictChurn(profile, model = globalThis.chur
   if ((profile.recharge_amount === 0) !== (profile.recharge_trend === "No recharges")) {
     throw new Error("Match the recharge trend to the amount spent in the last 30 days.");
   }
-  const inputs = values.map(Math.fround);
+  return { inputs: values.map(Math.fround), outsideTrainingRange };
+}
+
+/* Run the decision trees with the training feature order. */
+globalThis.predictChurn = function predictChurn(profile, model = globalThis.churnModel) {
+  if (!model) {
+    throw new Error("The model has not loaded.");
+  }
+  const { inputs, outsideTrainingRange } = prepareChurnProfile(profile, model);
   const impacts = Array(inputs.length).fill(0);
   let logit = model.intercept;
   for (const tree of model.trees) {

@@ -262,6 +262,22 @@ input::file-selector-button { min-height: 2rem; margin-right: .65rem; padding: .
 .batch-issues { padding: .66rem .8rem; border: 1px solid #eedfc6; border-radius: .52rem; background: #fff8eb; }
 .batch-issues p { margin-top: .45rem; }
 
+.training-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 1.3rem; }
+.train-data-actions, .train-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem .8rem; }
+.train-data-actions { margin-bottom: 1rem; }
+.train-form-actions { padding-top: .85rem; margin-top: .95rem; border-top: 1px solid var(--line); }
+.train-form-actions > p { flex: 1 1 12rem; }
+.train-status, .train-explanation, .csv-guide > p { color: var(--muted); font-size: .88rem; }
+.training-result > .train-explanation, .csv-guide > p { margin-top: .45rem; }
+.train-baseline { margin-top: .42rem; }
+#train-result-title { scroll-margin-top: 1rem; }
+.training-result .batch-totals { margin-bottom: .55rem; }
+#train-use { margin-top: .85rem; }
+.active-training-model { display: grid; gap: .3rem; margin-top: 1rem; padding: .78rem .88rem; border: 1px solid #cfe7e0; border-radius: .6rem; background: var(--accent-soft); }
+.active-training-model span { color: var(--accent-dark); font-size: .83rem; }
+.active-training-model p { color: var(--muted); font-size: .87rem; }
+.active-training-model button { justify-self: start; margin-top: .25rem; }
+
 .performance-card { grid-column: 1 / -1; }
 .insights-card p { color: var(--muted); }
 .insights-card h2 + p { margin-top: .49rem; }
@@ -283,7 +299,7 @@ input::file-selector-button { min-height: 2rem; margin-right: .65rem; padding: .
 .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .45rem 1.2rem; margin-top: 1.17rem; color: var(--muted); font-size: .81rem; }
 .footer > span { display: inline-flex; align-items: center; gap: .39rem; }
 .footer svg { width: 1rem; height: 1rem; }
-#prediction-view, #batch-view, #insights-view { scroll-margin-top: 12rem; }
+#prediction-view, #batch-view, #train-view, #insights-view { scroll-margin-top: 12rem; }
 #result-title { scroll-margin-top: 1rem; }
 
 @media (max-width: 72rem) {
@@ -300,17 +316,21 @@ input::file-selector-button { min-height: 2rem; margin-right: .65rem; padding: .
 }
 
 @media (max-width: 51rem) {
-  .prediction-grid, .insights-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .prediction-grid, .insights-layout, .training-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .page-heading { margin-bottom: 1.25rem; }
   .card { padding: 1.15rem; }
   .result-empty { min-height: 12rem; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-width: 43rem) {
+  .sidebar { flex-direction: column; align-items: stretch; gap: .72rem; }
+  .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 35rem) {
   :root { --gutter: 1rem; }
   .sidebar { flex-direction: column; align-items: stretch; gap: .72rem; }
-  .nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nav-item { justify-content: center; padding-inline: .4rem; text-align: center; }
   .nav-item svg { display: none; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: .85rem; }

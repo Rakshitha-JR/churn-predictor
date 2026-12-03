@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Estimate prepaid SIM inactivity risk from recharge and mobile usage for an Airtel or Jio profile.">
+  <meta name="description" content="Score prepaid telecom customer churn risk and prioritize retention follow-ups.">
   <meta name="theme-color" content="#112135">
-  <title>ChurnScope · Prepaid SIM churn predictor</title>
+  <title>ChurnScope · Customer churn prediction</title>
   <link rel="stylesheet" href="styles.css">
   <script src="model-data.js" defer></script>
   <script src="predict.js" defer></script>
+  <script src="batch.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -23,7 +24,11 @@
       <span class="nav-heading">Workspace</span>
       <a class="nav-item" href="#prediction-view" data-view="prediction" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 14l4-4 3 3 5-6"/></svg>
-        Churn predictor
+        Single customer
+      </a>
+      <a class="nav-item" href="#batch-view" data-view="batch">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16m-10 0v9m-6-4h16"/></svg>
+        Batch scoring
       </a>
       <a class="nav-item" href="#insights-view" data-view="insights">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-3m5 3V8m5 7v-5"/></svg>
@@ -39,82 +44,82 @@
 
   <div class="workspace">
     <header class="topbar">
-      <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Churn predictor</strong></div>
+      <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Single customer</strong></div>
       <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg> India · Prepaid SIM</span>
     </header>
 
     <main id="main" class="main" tabindex="-1">
+      <noscript><p class="notice">Enable JavaScript to run the churn model in your browser.</p></noscript>
+      <p id="model-error" class="notice" hidden role="alert">The model could not load. Reload the page to try again.</p>
       <section id="prediction-view" aria-labelledby="prediction-title">
         <header class="page-heading">
           <div>
-            <h1 id="prediction-title" tabindex="-1">Prepaid SIM churn predictor</h1>
-            <p>Estimate whether an Airtel or Jio SIM may go inactive next month.</p>
+            <h1 id="prediction-title" tabindex="-1">Customer churn prediction</h1>
+            <p>Assess one prepaid customer’s risk of going inactive next month.</p>
           </div>
           <button class="button secondary" type="button" id="sample-button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h4"/></svg>
-            Load sample profile
+            Load example
           </button>
         </header>
-
-        <noscript><p class="notice">Enable JavaScript to run the churn model in your browser.</p></noscript>
-        <p id="model-error" class="notice" hidden role="alert">The model could not load. Reload the page to try again.</p>
 
         <div class="prediction-grid">
           <section class="card profile-card" aria-labelledby="profile-title">
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg></span>
-              <div><h2 id="profile-title">Subscriber profile</h2><p>Use activity from the last 30 days.</p></div>
-              <span class="sample-label" id="sample-label" hidden>Sample</span>
+              <div><h2 id="profile-title">Customer details</h2><p>Use data from the last 30 days.</p></div>
+              <span class="sample-label" id="sample-label" hidden>Example</span>
             </header>
 
             <form id="profile-form" autocomplete="off">
               <fieldset id="profile-fields" disabled>
                 <legend class="sr-only">Prepaid SIM details</legend>
                 <fieldset class="form-section">
-                  <legend>Mobile operator</legend>
-                  <div class="operator-options">
-                    <label class="operator-option">
-                      <input type="radio" id="operator-airtel" name="operator" value="airtel" required>
-                      <span class="operator-initial airtel" aria-hidden="true">A</span><span>Airtel</span>
+                  <legend>Customer account</legend>
+                  <div class="form-grid">
+                    <label class="field" for="customer-id">
+                      <span>Customer ID <small>(optional)</small></span>
+                      <input id="customer-id" name="customer_id" type="text" placeholder="e.g. CUST-1042">
                     </label>
-                    <label class="operator-option">
-                      <input type="radio" id="operator-jio" name="operator" value="jio" required>
-                      <span class="operator-initial jio" aria-hidden="true">J</span><span>Jio</span>
+                    <label class="field" for="operator">
+                      <span>Mobile operator</span>
+                      <select id="operator" name="operator">
+                        <option value="company">Our company</option>
+                        <option value="airtel">Airtel</option>
+                        <option value="jio">Jio</option>
+                      </select>
                     </label>
                   </div>
                   <a class="text-link operator-link" id="operator-plan-link" href="https://www.airtel.in/recharge-online" target="_blank" rel="noopener noreferrer" hidden>View Airtel prepaid plans</a>
-                </fieldset>
-                <fieldset class="form-section">
-                  <legend>SIM and recharge</legend>
-                  <div class="form-grid">
+                  <div class="form-grid account-grid">
                     <label class="field" for="tenure_months">
-                      <span>Time on this SIM (months)</span>
+                      <span>Months as a customer</span>
                       <input id="tenure_months" name="tenure_months" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 12" required>
                     </label>
                     <label class="field" for="recharge_amount">
-                      <span>Recharge spend (INR)</span>
+                      <span>Recharge spend in 30 days</span>
                       <span class="input-group"><span aria-hidden="true">₹</span><input id="recharge_amount" name="recharge_amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 299" required></span>
                     </label>
                   </div>
                 </fieldset>
                 <fieldset class="form-section">
-                  <legend>Activity in the last 30 days</legend>
-                  <p class="field-hint" id="trend-hint">Compare recharge, calls, and data with your usual monthly activity.</p>
-                  <div class="form-grid">
+                  <legend>Recent activity</legend>
+                  <p class="field-hint" id="trend-hint">Compare this month with the customer’s usual month. Enter ₹0 above if they made no recharge.</p>
+                  <div class="form-grid activity-grid">
                     <label class="field" for="recharge_trend">
-                      <span>Recharge trend</span>
+                      <span>Recharge spending</span>
                       <select id="recharge_trend" name="recharge_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
                     <label class="field" for="voice_trend">
-                      <span>Voice call trend</span>
+                      <span>Voice calls</span>
                       <select id="voice_trend" name="voice_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
                     <label class="field" for="data_trend">
-                      <span>Mobile data trend</span>
+                      <span>Mobile data usage</span>
                       <select id="data_trend" name="data_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
                     <label class="field" for="support_call">
-                      <span>Called customer care</span>
+                      <span>Called customer care?</span>
                       <select id="support_call" name="support_call" required><option value="">Select an option</option></select>
                     </label>
                   </div>
@@ -142,9 +147,10 @@
             <div id="result-empty" class="result-empty">
               <span class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-3m5 3V8m5 7v-5"/></svg></span>
               <strong id="empty-title">Ready to predict</strong>
-              <p id="empty-text">Complete the subscriber profile and select Predict churn.</p>
+              <p id="empty-text">Enter the customer’s details and select Predict churn to see their risk and the factors driving it.</p>
             </div>
             <div id="prediction-result" hidden>
+              <p class="result-customer" id="result-customer" hidden></p>
               <div class="score-panel" id="score-panel" data-risk="high">
                 <div class="score-label">
                   <span class="score-caption" id="score-caption">Next-month inactivity risk</span>
@@ -154,12 +160,81 @@
                 <div class="gauge" id="gauge" role="img" aria-labelledby="score-caption score-value"><span id="score-value">—</span></div>
               </div>
               <p class="range-note" id="range-note" hidden></p>
-              <p class="result-note">Airtel and Jio profiles use the same historical activity model.</p>
+              <div class="next-step">
+                <span>Suggested next step</span>
+                <strong id="result-next-step"></strong>
+              </div>
               <div class="factor-heading"><h3>Key risk factors</h3><span>Relative impact</span></div>
               <ul id="risk-factors" class="risk-factors"></ul>
             </div>
           </section>
         </div>
+      </section>
+
+      <section id="batch-view" aria-labelledby="batch-title" hidden>
+        <header class="page-heading">
+          <div><h1 id="batch-title" tabindex="-1">Batch scoring</h1><p>Score customer records from a spreadsheet and find who to review first.</p></div>
+        </header>
+        <section class="card batch-upload" aria-labelledby="upload-title">
+          <header class="card-header">
+            <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h6"/></svg></span>
+            <div><h2 id="upload-title">Upload customer data</h2><p>Use the CSV template with one row per customer or SIM.</p></div>
+          </header>
+          <div class="upload-controls">
+            <label class="field" for="batch-file"><span>Customer CSV</span><input id="batch-file" type="file" accept=".csv,text/csv" disabled></label>
+            <div class="upload-actions">
+              <button class="button secondary" id="batch-template" type="button" disabled>Download template</button>
+              <button class="button clear-button" id="batch-example" type="button" disabled>Try example data</button>
+            </div>
+          </div>
+          <details class="csv-guide">
+            <summary>How to fill in the template</summary>
+            <ul>
+              <li>Use your internal customer or SIM ID. The operator column is optional.</li>
+              <li>Enter whole months and recharge spend in rupees for the last 30 days.</li>
+              <li>Use <strong>Down by half or more</strong>, <strong>Down by less than half</strong>, or <strong>Same or increased</strong> to describe changes. Use <strong>No recharges</strong>, <strong>No voice calls</strong>, or <strong>No data use</strong> for zero activity.</li>
+              <li>Enter <strong>Yes</strong> or <strong>No</strong> for calls to customer care.</li>
+            </ul>
+          </details>
+          <p id="batch-status" class="batch-status" role="status" aria-atomic="true" hidden></p>
+          <p id="batch-error" class="form-message" role="alert" hidden></p>
+        </section>
+        <section class="card batch-results" id="batch-results" aria-labelledby="batch-result-title" hidden>
+          <header class="batch-results-header">
+            <div><h2 id="batch-result-title" tabindex="-1">Retention priority</h2><p>Ranked by estimated risk of inactivity next month.</p></div>
+            <div class="upload-actions">
+              <button class="button clear-button" id="batch-clear" type="button">Clear results</button>
+              <button class="button primary" id="batch-download" type="button">Download results</button>
+            </div>
+          </header>
+          <dl class="batch-totals">
+            <div><dt>Customers scored</dt><dd id="batch-count">0</dd></div>
+            <div class="priority-total"><dt>High risk</dt><dd id="batch-high-count">0</dd></div>
+            <div><dt>Rows to fix</dt><dd id="batch-issue-count">0</dd></div>
+          </dl>
+          <div id="batch-table-panel" hidden>
+            <div class="batch-controls">
+              <label class="batch-filter" for="batch-filter"><span>Risk level</span><select id="batch-filter"><option value="all">All customers</option><option value="high">High risk</option><option value="moderate">Moderate risk</option><option value="low">Low risk</option></select></label>
+              <p id="batch-page-label" role="status"></p>
+            </div>
+            <div class="table-region" tabindex="0" role="region" aria-label="Customer scores">
+              <table class="results-table">
+                <caption class="sr-only">Customer scores ordered by churn risk</caption>
+                <thead><tr><th scope="col">Customer ID</th><th scope="col">Operator</th><th scope="col">Risk score</th><th scope="col">Main factor</th><th scope="col">Suggested next step</th></tr></thead>
+                <tbody id="batch-rows"></tbody>
+              </table>
+            </div>
+            <div class="batch-pagination" id="batch-pagination" hidden>
+              <button class="button secondary" id="batch-prev" type="button">Previous</button>
+              <button class="button secondary" id="batch-next" type="button">Next</button>
+            </div>
+          </div>
+          <details class="batch-issues" id="batch-issues" hidden>
+            <summary id="batch-issues-title">Rows to fix</summary>
+            <ul id="batch-issue-list"></ul>
+            <p id="batch-issue-note" hidden></p>
+          </details>
+        </section>
       </section>
 
       <section id="insights-view" aria-labelledby="insights-title" hidden>
@@ -192,13 +267,13 @@
           </section>
           <section class="card insights-card" aria-labelledby="interpretation-title">
             <h2 id="interpretation-title">Reading a prediction</h2>
-            <p>The score estimates zero incoming calls, outgoing calls, and mobile data use next month. The selected operator sets the official plan link.</p>
+            <p>The score estimates zero incoming calls, outgoing calls, and mobile data use next month. Operator and customer IDs are used for reference. All profiles use the same model.</p>
             <div class="thresholds">
               <span class="risk-badge low" id="band-low"></span>
               <span class="risk-badge moderate" id="band-moderate"></span>
               <span class="risk-badge high" id="band-high"></span>
             </div>
-            <p>The bars rank factors by how strongly they move the score relative to the training average. Accuracy reflects the historical test set. Current Airtel and Jio outcomes would need separate validation.</p>
+            <p>The bars rank factors by how strongly they move the score relative to the training average. Evaluate the model on labeled outcomes from your company before relying on its scores for retention decisions.</p>
           </section>
         </div>
       </section>

@@ -11,10 +11,24 @@ const scorePercent = new Intl.NumberFormat("en-US", {
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const integer = new Intl.NumberFormat("en-IN");
 const riskLabels = { high: "High risk", moderate: "Moderate risk", low: "Low risk" };
+const retentionActions = {
+  high: "Prioritize a retention check-in",
+  moderate: "Review recent changes",
+  low: "Continue routine monitoring",
+};
+const choiceLabels = {
+  "Down ≥50%": "Down by half or more",
+  "Down <50%": "Down by less than half",
+  "Same or higher": "Same or increased",
+};
 const operators = {
   airtel: { name: "Airtel", plans: "https://www.airtel.in/recharge-online" },
   jio: { name: "Jio", plans: "https://www.jio.com/selfcare/plans/mobility/prepaid-plans-list/" },
 };
+
+function displayChoice(value) {
+  return choiceLabels[value] ?? value;
+}
 
 function displayValue({ kind, value }) {
   if (kind === "charge") {
@@ -23,7 +37,7 @@ function displayValue({ kind, value }) {
   if (kind === "months") {
     return `${integer.format(value)} ${value === 1 ? "month" : "months"}`;
   }
-  return value;
+  return displayChoice(value);
 }
 
 function renderFactor(factor, strongestImpact) {
@@ -69,6 +83,7 @@ function renderPrediction(prediction) {
   element("score-value").textContent = score;
   element("risk-badge").textContent = riskText;
   element("risk-description").textContent = interpretation;
+  element("result-next-step").textContent = retentionActions[prediction.risk];
 
   const rangeNote = element("range-note");
   const rangeWarnings = prediction.outsideTrainingRange;
@@ -134,21 +149,23 @@ function setupModel(model) {
   const form = element("profile-form");
   const sampleLabel = element("sample-label");
   const message = element("form-message");
+  const customerId = element("customer-id");
+  const operatorSelect = element("operator");
   const fields = model.features.map((feature) => ({ feature, control: element(feature.key) }));
   for (const { feature, control } of fields) {
     for (const option of feature.options ?? []) {
-      control.add(new Option(option, option));
+      control.add(new Option(displayChoice(option), option));
     }
   }
   const rechargeAmount = element("recharge_amount");
   const rechargeTrend = element("recharge_trend");
   const noRecharges = rechargeTrend.options[1];
 
-  function updateOperator() {
-    const key = form.querySelector('input[name="operator"]:checked')?.value;
-    const operator = operators[key];
+  function updateContext() {
+    const operator = operators[operatorSelect.value];
     const planLink = element("operator-plan-link");
     const resultLabel = element("operator-result-label");
+    const resultCustomer = element("result-customer");
     planLink.hidden = !operator;
     resultLabel.hidden = !operator;
     if (operator) {
@@ -156,6 +173,8 @@ function setupModel(model) {
       planLink.textContent = `View ${operator.name} prepaid plans`;
       resultLabel.textContent = `${operator.name} prepaid`;
     }
+    resultCustomer.textContent = customerId.value.trim();
+    resultCustomer.hidden = !resultCustomer.textContent;
   }
 
   function updateRechargeTrend() {
@@ -177,13 +196,11 @@ function setupModel(model) {
   }
 
   function loadSample() {
-    if (!form.querySelector('input[name="operator"]:checked')) {
-      element("operator-airtel").checked = true;
-    }
+    customerId.value = "EXAMPLE-1042";
     for (const { feature, control } of fields) {
       control.value = model.sample[feature.key];
     }
-    updateOperator();
+    updateContext();
     updateRechargeTrend();
     sampleLabel.hidden = false;
     message.hidden = true;
@@ -191,8 +208,8 @@ function setupModel(model) {
   }
 
   function markEdited(event) {
-    if (event.target.name === "operator") {
-      updateOperator();
+    if (event.target === operatorSelect || event.target === customerId) {
+      updateContext();
       return;
     }
     if (event.target === rechargeAmount) {
@@ -227,16 +244,14 @@ function setupModel(model) {
     for (const { control } of fields) {
       control.value = "";
     }
-    const selected = form.querySelector('input[name="operator"]:checked');
-    if (selected) {
-      selected.checked = false;
-    }
-    updateOperator();
+    customerId.value = "";
+    operatorSelect.value = "company";
+    updateContext();
     updateRechargeTrend();
     sampleLabel.hidden = true;
     message.hidden = true;
-    showEmpty("Ready to predict", "Complete the subscriber profile and select Predict churn.");
-    element("operator-airtel").focus();
+    showEmpty("Ready to predict", "Enter the customer’s details and select Predict churn to see their risk and the factors driving it.");
+    customerId.focus();
   });
   element("sample-button").addEventListener("click", loadSample);
   element("profile-fields").disabled = false;
@@ -244,12 +259,19 @@ function setupModel(model) {
   element("model-status").textContent = "Model ready";
   element("model-dot").classList.add("ready");
   renderInsights(model);
-  loadSample();
+  updateContext();
+  updateRechargeTrend();
 }
 
 setupNavigation();
 if (globalThis.churnModel && globalThis.predictChurn) {
   setupModel(globalThis.churnModel);
+  if (typeof setupBatch === "function") {
+    setupBatch(globalThis.churnModel);
+  } else {
+    element("batch-error").textContent = "Batch scoring could not load. Reload the page to try again.";
+    element("batch-error").hidden = false;
+  }
 } else {
   element("model-status").textContent = "Model unavailable";
   element("model-dot").classList.add("failed");

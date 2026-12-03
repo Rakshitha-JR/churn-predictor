@@ -1,12 +1,21 @@
 # ChurnScope
 
-ChurnScope estimates next-month inactivity for an Airtel or Jio prepaid SIM. It uses time on the SIM, recharge spend in Indian rupees, recharge trend, voice call trend, mobile data trend, and whether the subscriber called customer care in the last 30 days.
+ChurnScope helps prepaid telecom teams score customers for next-month inactivity and prioritize retention follow-ups. It uses months as a customer, recharge spend in Indian rupees, changes in recharge, voice and data activity, and calls to customer care.
 
 ## Run locally
 
-Open `dist/index.html` in a browser. The page starts with a sample profile. Use **Clear** to enter a different customer, then select **Predict churn**. The pre-trained model runs locally in the browser, where customer details stay.
+Open `dist/index.html` in a browser. Select **Single customer**, fill in the customer's last 30 days of activity, and select **Predict churn**. Use **Load example** to try a pre-filled profile. The model runs locally in the browser, where customer details stay.
 
-Selecting an operator shows a link to its current prepaid plans. Airtel and Jio profiles use the same activity model. [Airtel prepaid plans](https://www.airtel.in/recharge-online) · [Jio prepaid plans](https://www.jio.com/selfcare/plans/mobility/prepaid-plans-list/)
+Use **Our company**, **Airtel**, or **Jio** as the operator. Customer IDs and operator labels are for reference. The six activity fields drive the score.
+
+## Score a customer list
+
+1. Open **Batch scoring** and select **Download template**.
+2. Replace the examples with your customer or SIM records. Use one row per profile, keep the header names, and save your file as CSV UTF-8. You can omit the operator column.
+3. Choose the CSV in the app. Review the ranked results and correct any rows flagged for review.
+4. Select **Download results** to export all scores, suggested next steps, and issues. The risk filter applies to the on-screen list.
+
+Use **Clear results** to remove the current batch from the page. Single-customer and batch scoring use the same model and risk thresholds.
 
 ## Retrain the model
 

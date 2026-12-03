@@ -3,27 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Score prepaid telecom customer churn risk and prioritize retention follow-ups.">
+  <meta name="description" content="Track company churn, review at-risk customers, and prioritize retention follow-ups.">
   <meta name="theme-color" content="#112135">
-  <title>ChurnScope · Customer churn prediction</title>
+  <title>ChurnScope · Company churn dashboard</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="company-data.js" defer></script>
   <script src="model-data.js" defer></script>
   <script src="predict.js" defer></script>
   <script src="batch.js" defer></script>
   <script src="train.js" defer></script>
+  <script src="dashboard.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <aside class="sidebar">
-    <a class="brand" href="#prediction-view" aria-label="ChurnScope home">
+    <a class="brand" href="#dashboard-view" aria-label="ChurnScope home">
       <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg></span>
       <span>ChurnScope<small>Retention analytics</small></span>
     </a>
 
     <nav class="nav" aria-label="Workspace">
       <span class="nav-heading">Workspace</span>
-      <a class="nav-item" href="#prediction-view" data-view="prediction" aria-current="page">
+      <a class="nav-item" href="#dashboard-view" data-view="dashboard" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
+        Overview
+      </a>
+      <a class="nav-item" href="#prediction-view" data-view="prediction">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 14l4-4 3 3 5-6"/></svg>
         Single customer
       </a>
@@ -43,24 +49,80 @@
 
     <div class="model-status">
       <span class="status-dot" id="model-dot" aria-hidden="true"></span>
-      <div><strong id="model-status">Loading model…</strong><small id="model-algorithm">Gradient-boosted trees</small></div>
+      <div><strong id="model-status">Loading model…</strong><small>Decision tree</small></div>
     </div>
   </aside>
 
   <div class="workspace">
     <header class="topbar">
-      <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Single customer</strong></div>
+      <div class="breadcrumb"><span>My company</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong id="breadcrumb-current">Overview</strong></div>
       <span class="dataset-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg> <span id="active-model-label">Built-in model</span></span>
     </header>
 
     <main id="main" class="main" tabindex="-1">
       <noscript><p class="notice">Enable JavaScript to run the churn model in your browser.</p></noscript>
       <p id="model-error" class="notice" hidden role="alert">The model could not load. Reload the page to try again.</p>
-      <section id="prediction-view" aria-labelledby="prediction-title">
+      <section id="dashboard-view" aria-labelledby="dashboard-title">
+        <header class="page-heading overview-heading">
+          <div><p class="snapshot-label">Simulated portfolio · 1 December 2026</p><h1 id="dashboard-title" tabindex="-1">Company churn dashboard</h1><p>Track customer losses and identify accounts to review.</p></div>
+          <button class="button primary" id="dashboard-download" type="button" disabled>Download customer CSV</button>
+        </header>
+        <dl class="overview-metrics" aria-label="Company churn metrics">
+          <div class="card overview-stat active-stat"><dt>Active customers</dt><dd><strong id="dashboard-count">—</strong><span>Opening December portfolio</span></dd></div>
+          <div class="card overview-stat"><dt>Customers lost</dt><dd><strong id="dashboard-lost">—</strong><span>November 2026</span></dd></div>
+          <div class="card overview-stat"><dt>Monthly churn rate</dt><dd><strong id="dashboard-rate">—</strong><span>Share of November’s opening customers</span></dd></div>
+          <div class="card overview-stat alert-stat"><dt>High-risk customers</dt><dd><strong id="dashboard-high">—</strong><span>Predicted for the next 30 days</span></dd></div>
+        </dl>
+        <div class="overview-charts">
+          <section class="card overview-card" aria-labelledby="history-title">
+            <header><h2 id="history-title">Monthly churn</h2><p>Customers lost as a share of each month’s opening base.</p></header>
+            <div class="trend-chart">
+              <div class="trend-axis" aria-hidden="true"><span>4%</span><span>3%</span><span>2%</span><span>1%</span><span>0%</span></div>
+              <div class="trend-bars" id="history-bars" aria-label="Monthly churn rates"></div>
+            </div>
+            <p class="history-selection" id="history-selection" role="status"></p>
+          </section>
+          <section class="card overview-card" aria-labelledby="distribution-title">
+            <header><h2 id="distribution-title">Predicted risk</h2><p>Next 30 days across active customers.</p></header>
+            <div class="risk-stack" id="dashboard-risk-stack" role="img" aria-label="Risk distribution loading">
+              <span class="risk-segment low" id="risk-segment-low"></span><span class="risk-segment moderate" id="risk-segment-moderate"></span><span class="risk-segment high" id="risk-segment-high"></span>
+            </div>
+            <dl class="risk-breakdown">
+              <div><dt><span class="risk-dot high" aria-hidden="true"></span>High risk</dt><dd><strong id="distribution-high">—</strong><span id="distribution-high-share"></span></dd></div>
+              <div><dt><span class="risk-dot moderate" aria-hidden="true"></span>Moderate risk</dt><dd><strong id="distribution-moderate">—</strong><span id="distribution-moderate-share"></span></dd></div>
+              <div><dt><span class="risk-dot low" aria-hidden="true"></span>Low risk</dt><dd><strong id="distribution-low">—</strong><span id="distribution-low-share"></span></dd></div>
+            </dl>
+            <p class="train-explanation" id="dashboard-model"></p>
+          </section>
+        </div>
+        <section class="card overview-queue" aria-labelledby="queue-title">
+          <header class="batch-results-header"><div><h2 id="queue-title">Customers to review</h2><p>Sorted by estimated churn risk. Open a customer to see the factors behind the score.</p></div></header>
+          <div class="queue-filters">
+            <label class="field" for="dashboard-search"><span>Customer ID</span><input type="search" id="dashboard-search" placeholder="Search CUST-00001"></label>
+            <label class="field" for="dashboard-filter"><span>Risk level</span><select id="dashboard-filter"><option value="high">High risk</option><option value="moderate">Moderate risk</option><option value="low">Low risk</option><option value="all">All risk levels</option></select></label>
+            <label class="field" for="dashboard-plan"><span>Plan</span><select id="dashboard-plan"><option value="all">All plans</option><option>Basic</option><option>Standard</option><option>Premium</option></select></label>
+          </div>
+          <p class="batch-status" id="dashboard-status" role="status">Scoring the simulated customer portfolio…</p>
+          <div id="dashboard-results" hidden>
+            <div class="table-region" tabindex="0" role="region" aria-label="Prioritized customer list">
+              <table class="results-table queue-table">
+                <caption class="sr-only">Customers ranked by churn risk</caption>
+                <thead><tr><th scope="col">Customer</th><th scope="col">Plan</th><th scope="col">Last activity</th><th scope="col">Churn risk</th><th scope="col">Review</th></tr></thead>
+                <tbody id="dashboard-rows"></tbody>
+              </table>
+            </div>
+            <div class="queue-pagination">
+              <p id="dashboard-page-label" role="status"></p>
+              <div class="upload-actions" id="dashboard-page-actions"><button class="button secondary" id="dashboard-prev" type="button">Previous</button><button class="button secondary" id="dashboard-next" type="button">Next</button></div>
+            </div>
+          </div>
+        </section>
+      </section>
+      <section id="prediction-view" aria-labelledby="prediction-title" hidden>
         <header class="page-heading">
           <div>
             <h1 id="prediction-title" tabindex="-1">Customer churn prediction</h1>
-            <p>Assess one prepaid customer’s risk of going inactive next month.</p>
+            <p>Estimate the chance one customer cancels in the next 30 days.</p>
           </div>
           <button class="button secondary" type="button" id="sample-button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h4"/></svg>
@@ -78,7 +140,7 @@
 
             <form id="profile-form" autocomplete="off">
               <fieldset id="profile-fields" disabled>
-                <legend class="sr-only">Prepaid SIM details</legend>
+                <legend class="sr-only">Subscription details</legend>
                 <fieldset class="form-section">
                   <legend>Customer account</legend>
                   <div class="form-grid">
@@ -86,46 +148,46 @@
                       <span>Customer ID <small>(optional)</small></span>
                       <input id="customer-id" name="customer_id" type="text" placeholder="e.g. CUST-1042">
                     </label>
-                    <label class="field" for="operator">
-                      <span>Mobile operator</span>
-                      <select id="operator" name="operator">
-                        <option value="company">Our company</option>
-                        <option value="airtel">Airtel</option>
-                        <option value="jio">Jio</option>
+                    <label class="field" for="plan">
+                      <span>Plan <small>(optional)</small></span>
+                      <select id="plan" name="plan">
+                        <option value="">Select a plan</option>
+                        <option>Basic</option>
+                        <option>Standard</option>
+                        <option>Premium</option>
                       </select>
                     </label>
                   </div>
-                  <a class="text-link operator-link" id="operator-plan-link" href="https://www.airtel.in/recharge-online" target="_blank" rel="noopener noreferrer" hidden>View Airtel prepaid plans</a>
                   <div class="form-grid account-grid">
                     <label class="field" for="tenure_months">
                       <span>Months as a customer</span>
                       <input id="tenure_months" name="tenure_months" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 12" required>
                     </label>
-                    <label class="field" for="recharge_amount">
-                      <span>Recharge spend in 30 days</span>
-                      <span class="input-group"><span aria-hidden="true">₹</span><input id="recharge_amount" name="recharge_amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 299" required></span>
+                    <label class="field" for="monthly_fee">
+                      <span>Monthly bill</span>
+                      <span class="input-group"><span aria-hidden="true">₹</span><input id="monthly_fee" name="monthly_fee" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 599" required></span>
                     </label>
                   </div>
                 </fieldset>
                 <fieldset class="form-section">
                   <legend>Recent activity</legend>
-                  <p class="field-hint" id="trend-hint">Compare this month with the customer’s usual month. Enter ₹0 above if they made no recharge.</p>
+                  <p class="field-hint" id="trend-hint">Compare the last 30 days with the customer’s usual month.</p>
                   <div class="form-grid activity-grid">
-                    <label class="field" for="recharge_trend">
-                      <span>Recharge spending</span>
-                      <select id="recharge_trend" name="recharge_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
+                    <label class="field" for="days_since_activity">
+                      <span>Days since last activity</span>
+                      <input id="days_since_activity" name="days_since_activity" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 7" required>
                     </label>
-                    <label class="field" for="voice_trend">
-                      <span>Voice calls</span>
-                      <select id="voice_trend" name="voice_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
+                    <label class="field" for="usage_trend">
+                      <span>Service usage</span>
+                      <select id="usage_trend" name="usage_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
                     </label>
-                    <label class="field" for="data_trend">
-                      <span>Mobile data usage</span>
-                      <select id="data_trend" name="data_trend" aria-describedby="trend-hint" required><option value="">Select an option</option></select>
+                    <label class="field" for="support_tickets">
+                      <span>Support requests in 30 days</span>
+                      <input id="support_tickets" name="support_tickets" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 1" required>
                     </label>
-                    <label class="field" for="support_call">
-                      <span>Called customer care?</span>
-                      <select id="support_call" name="support_call" required><option value="">Select an option</option></select>
+                    <label class="field" for="payment_status">
+                      <span>Payment status</span>
+                      <select id="payment_status" name="payment_status" required><option value="">Select an option</option></select>
                     </label>
                   </div>
                 </fieldset>
@@ -145,7 +207,7 @@
             <header class="card-header">
               <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l3-6 4 10 3-6h4"/></svg></span>
               <h2 id="result-title" tabindex="-1">Churn prediction</h2>
-              <span class="operator-result" id="operator-result-label" hidden></span>
+              <span class="plan-result" id="plan-result-label" hidden></span>
             </header>
 
             <p id="result-announcement" class="sr-only" role="status" aria-atomic="true"></p>
@@ -158,7 +220,7 @@
               <p class="result-customer" id="result-customer" hidden></p>
               <div class="score-panel" id="score-panel" data-risk="high">
                 <div class="score-label">
-                  <span class="score-caption" id="score-caption">Next-month inactivity risk</span>
+                  <span class="score-caption" id="score-caption">30-day churn risk</span>
                   <span class="risk-badge" id="risk-badge"></span>
                   <p id="risk-description"></p>
                 </div>
@@ -184,7 +246,7 @@
         <section class="card batch-upload" aria-labelledby="upload-title">
           <header class="card-header">
             <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zm0 0v6h6M9 13h6m-6 4h6"/></svg></span>
-            <div><h2 id="upload-title">Upload customer data</h2><p>Use the CSV template with one row per customer or SIM.</p></div>
+            <div><h2 id="upload-title">Upload customer data</h2><p>Use the CSV template with one row per customer.</p></div>
           </header>
           <div class="upload-controls">
             <label class="field" for="batch-file"><span>Customer CSV</span><input id="batch-file" type="file" accept=".csv,text/csv" disabled></label>
@@ -196,10 +258,10 @@
           <details class="csv-guide">
             <summary>How to fill in the template</summary>
             <ul>
-              <li>Use your internal customer or SIM ID. The operator column is optional.</li>
-              <li>Enter whole months and recharge spend in rupees for the last 30 days.</li>
-              <li>Use <strong>Down by half or more</strong>, <strong>Down by less than half</strong>, or <strong>Same or increased</strong> to describe changes. Use <strong>No recharges</strong>, <strong>No voice calls</strong>, or <strong>No data use</strong> for zero activity.</li>
-              <li>Enter <strong>Yes</strong> or <strong>No</strong> for calls to customer care.</li>
+              <li>Use your internal customer ID. Plan is optional.</li>
+              <li>Enter whole months, days since last activity, and support requests. Enter the monthly bill in rupees.</li>
+              <li>Choose <strong>Same or increased</strong>, <strong>Down by less than half</strong>, <strong>Down by half or more</strong>, or <strong>Stopped using</strong> for recent usage.</li>
+              <li>Choose <strong>Up to date</strong>, <strong>Paid late</strong>, or <strong>Overdue</strong> for payment.</li>
             </ul>
           </details>
           <p id="batch-status" class="batch-status" role="status" aria-atomic="true" hidden></p>
@@ -207,7 +269,7 @@
         </section>
         <section class="card batch-results" id="batch-results" aria-labelledby="batch-result-title" hidden>
           <header class="batch-results-header">
-            <div><h2 id="batch-result-title" tabindex="-1">Retention priority</h2><p>Ranked by estimated risk of inactivity next month.</p></div>
+            <div><h2 id="batch-result-title" tabindex="-1">Retention priority</h2><p>Ranked by estimated risk of cancellation in the next 30 days.</p></div>
             <div class="upload-actions">
               <button class="button clear-button" id="batch-clear" type="button">Clear results</button>
               <button class="button primary" id="batch-download" type="button">Download results</button>
@@ -226,7 +288,7 @@
             <div class="table-region" tabindex="0" role="region" aria-label="Customer scores">
               <table class="results-table">
                 <caption class="sr-only">Customer scores ordered by churn risk</caption>
-                <thead><tr><th scope="col">Customer ID</th><th scope="col">Operator</th><th scope="col">Risk score</th><th scope="col">Main factor</th><th scope="col">Suggested next step</th></tr></thead>
+                <thead><tr><th scope="col">Customer ID</th><th scope="col">Plan</th><th scope="col">Risk score</th><th scope="col">Main factor</th><th scope="col">Suggested next step</th></tr></thead>
                 <tbody id="batch-rows"></tbody>
               </table>
             </div>
@@ -260,12 +322,12 @@
             <label class="field" for="train-file"><span>Upload labeled CSV</span><input id="train-file" type="file" accept=".csv,text/csv" disabled></label>
             <details class="csv-guide">
               <summary>How to prepare a training CSV</summary>
-              <p>Use the dummy CSV headings and one row per customer or SIM. Include the month of activity you want to score and enter <strong>Yes</strong> or <strong>No</strong> in <strong>Inactive next month</strong> based on what happened the following month.</p>
+              <p>Use the dummy CSV headings and one row per customer. Enter <strong>Yes</strong> or <strong>No</strong> in <strong>Churned next month</strong> based on whether the customer cancelled in the following 30 days.</p>
             </details>
             <div id="train-dataset" class="train-dataset" hidden>
               <dl class="batch-totals">
                 <div><dt>Valid rows</dt><dd id="train-ready-count">0</dd></div>
-                <div><dt>Inactive next month</dt><dd id="train-inactive-count">0</dd></div>
+                <div><dt>Churned next month</dt><dd id="train-inactive-count">0</dd></div>
                 <div><dt>Rows to fix</dt><dd id="train-issue-count">0</dd></div>
               </dl>
               <details class="batch-issues" id="train-issues" hidden>
@@ -286,7 +348,7 @@
             <div id="train-evaluation" hidden>
               <dl class="batch-totals">
                 <div><dt>Accuracy</dt><dd id="train-accuracy">—</dd></div>
-                <div><dt>Inactive SIMs found</dt><dd id="train-recall">—</dd></div>
+                <div><dt>Churners found</dt><dd id="train-recall">—</dd></div>
                 <div><dt>Test rows</dt><dd id="train-test-count">—</dd></div>
               </dl>
               <p class="train-explanation" id="train-evaluation-note"></p>
@@ -315,24 +377,23 @@
             <dl class="metric-grid">
               <div class="accuracy-metric"><dt>Accuracy</dt><dd><strong id="metric-accuracy">—</strong><span>Correct classifications</span></dd></div>
               <div><dt>ROC AUC</dt><dd><strong id="metric-auc">—</strong><span>Ranking performance</span></dd></div>
-              <div><dt>Precision</dt><dd><strong id="metric-precision">—</strong><span>Flagged SIMs that became inactive</span></dd></div>
-              <div><dt>Recall</dt><dd><strong id="metric-recall">—</strong><span>Inactive SIMs the model identified</span></dd></div>
+              <div><dt>Precision</dt><dd><strong id="metric-precision">—</strong><span>Flagged customers who churned</span></dd></div>
+              <div><dt>Recall</dt><dd><strong id="metric-recall">—</strong><span>Churners the model identified</span></dd></div>
             </dl>
             <p class="baseline-summary" id="baseline-summary"></p>
           </section>
           <section class="card insights-card" aria-labelledby="training-title">
             <h2 id="training-title">Training data</h2>
-            <p id="training-source">The gradient-boosted trees use a historical South Asian prepaid case-study dataset from 2014. Inputs cover June through August.</p>
+            <p id="training-source">The decision tree uses a separate set of simulated customers for training and testing.</p>
             <dl class="training-details">
               <div><dt>Training customers</dt><dd id="training-count">—</dd></div>
-              <div><dt>Training inactivity rate</dt><dd id="training-rate">—</dd></div>
-              <div><dt>Target</dt><dd id="training-target">Zero voice and data use in September</dd></div>
+              <div><dt>Training churn rate</dt><dd id="training-rate">—</dd></div>
+              <div><dt>Target</dt><dd>Cancellation within 30 days</dd></div>
             </dl>
-            <a class="text-link" id="training-link" href="https://github.com/atracordis/churn_dataset" target="_blank" rel="noopener noreferrer">Telecom case-study data and glossary</a>
           </section>
           <section class="card insights-card" aria-labelledby="interpretation-title">
             <h2 id="interpretation-title">Reading a prediction</h2>
-            <p>The score estimates zero incoming calls, outgoing calls, and mobile data use next month. Operator and customer IDs are used for reference. All profiles use the same model.</p>
+            <p>The score estimates cancellation within 30 days. Customer IDs and plan labels organize the list. Activity, billing, and support fields determine risk.</p>
             <div class="thresholds">
               <span class="risk-badge low" id="band-low"></span>
               <span class="risk-badge moderate" id="band-moderate"></span>
@@ -345,7 +406,7 @@
 
       <footer class="footer">
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z"/><path d="m9 12 2 2 4-4"/></svg> Customer details stay in this browser.</span>
-        <span>Model scope · Prepaid SIM inactivity</span>
+        <span>Company demo · Simulated customer data</span>
       </footer>
     </main>
   </div>

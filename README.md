@@ -1,39 +1,27 @@
 # ChurnScope
 
-ChurnScope helps prepaid telecom teams score customers for next-month inactivity and prioritize retention follow-ups. It uses months as a customer, recharge spend in Indian rupees, changes in recharge, voice and data activity, and calls to customer care.
+ChurnScope is a dashboard for an imagined subscription company with 50,000 active customers on 1 December 2026. All customer profiles, cancellation outcomes, and company history in the demo are simulated.
 
-## Run locally
+## Open the dashboard
 
-Open `dist/index.html` in a browser. Select **Single customer**, fill in the customer's last 30 days of activity, and select **Predict churn**. Use **Load example** to try a pre-filled profile. The model runs locally in the browser, where customer details stay.
+Open `dist/index.html` in a browser. **Overview** shows November losses and churn rate, six months of simulated history, and estimated cancellation risk for the next 30 days. Search by customer ID or filter the review list by plan and risk level. **Open profile** shows the details and factors behind a score. **Download customer CSV** exports the full 50,000-customer portfolio, including risk scores.
 
-Use **Our company**, **Airtel**, or **Jio** as the operator. Customer IDs and operator labels are for reference. The six activity fields drive the score.
+The monthly churn rate is customers lost divided by the number of active customers at the start of the month. The monthly history includes customer additions and reconciles with the opening December portfolio. The current portfolio and the labeled training cohort are generated separately using fixed seeds.
 
-## Score a customer list
+## Score your data
 
-1. Open **Batch scoring** and select **Download template**.
-2. Replace the examples with your customer or SIM records. Use one row per profile, keep the header names, and save your file as CSV UTF-8. You can omit the operator column.
-3. Choose the CSV in the app. Review the ranked results and correct any rows flagged for review.
-4. Select **Download results** to export all scores, suggested next steps, and issues. The risk filter applies to the on-screen list.
-
-Use **Clear results** to remove the current batch from the page. Single-customer and batch scoring use the same model and risk thresholds.
+Use **Single customer** for a manual assessment or **Batch scoring** for a CSV. Download the batch template for the column names. Use one row per customer and save as CSV UTF-8. Plan and customer ID are for reference. The model uses tenure, monthly bill in ₹, days since last activity, recent usage, support requests, and payment status.
 
 ## Train in the browser
 
-1. Open **Train a model**. Select **Use dummy dataset** to practice, or **Download dummy CSV** to get the columns for your own file.
-2. For your own dataset, keep one row per customer or SIM and fill in **Inactive next month** with the observed outcome. Upload the labeled CSV and review any rows excluded from training.
-3. Select **Train model** to fit a decision tree and see its accuracy and recall on held-out rows. Choose **Use trained model** to score single customers or batches with it.
+Open **Train a model** and use the dummy dataset or upload your own labeled CSV. Keep the headings and include **Churned next month** with the observed outcome for each customer. After training, review the held-out results and select **Use trained model** to activate it across the dashboard and prediction screens in the current tab.
 
-Training and scoring run in the browser. The new model is active in the current tab. Select **Use built-in model** or reload to return to the original gradient-boosted model. Dummy results measure performance on synthetic practice records.
+The built-in decision tree was trained on 40,000 simulated profiles and evaluated on another 10,000. The synthetic results describe this demonstration. Evaluate a model on your own company’s held-out customer outcomes for an indication of business performance.
 
-## Retrain the model
-
-The training script uses Python 3.11 or later and 6,500 rows from the historical South Asian telecom case study. Download the CSV or extract it from the linked archive, then save it as `south-asia-telecom.csv` alongside the script. [Case-study CSV mirror](https://github.com/kunalworldwide/Telecom-churn-case-study/blob/main/telecom_churn_data.csv) · [Dataset archive and glossary](https://github.com/atracordis/churn_dataset)
+Rebuild the bundled model with Node.js.
 
 ```powershell
-python -m pip install -r requirements.txt
-python train_model.py
+node scripts/build-company-model.cjs
 ```
 
-The script uses the first 6,500 records and a stratified 80/20 split with seed 42. It compares August 2014 recharge, voice, and data activity with the June and July average. The target is zero incoming voice, outgoing voice, and data use in September. Only historical activity from before September enters the model. The script exports the gradient-boosted trees, thresholds, and held-out metrics to `dist/model-data.js`.
-
-The source operator is anonymous and the historical data columns cover 2G and 3G traffic. The demo treats the source's local-currency recharge amounts as rupees. Missing activity values count as zero recorded activity. The reported metrics reflect next-month inactivity on the historical holdout. Today's Airtel or Jio subscribers would need separate evaluation, including for porting and plan cancellation.
+The browser generates the demo portfolio from source and processes file uploads locally.

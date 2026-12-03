@@ -1,40 +1,16 @@
 "use strict";
 
-const outcomeColumn = { key: "outcome", header: "Inactive next month" };
-
-function seededRandom(seed) {
-  let state = seed;
-  return () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
+const outcomeColumn = { key: "outcome", header: "Churned next month" };
 
 function dummyTrainingCsv(model) {
   const random = seededRandom(29);
   const columns = csvColumns(model);
   const rows = [[...columns.map(({ header }) => header), outcomeColumn.header]];
-  const options = Object.fromEntries(model.features.map(({ key, options }) => [key, options]));
   for (let index = 1; index <= 240; index += 1) {
-    const recharge = Math.floor(random() * 4);
-    const calls = Math.floor(random() * 4);
-    const data = Math.floor(random() * 4);
-    const care = random() < 0.28;
-    const profile = {
-      customerId: `DUMMY-${String(index).padStart(3, "0")}`,
-      operator: "Our company",
-      tenure_months: 6 + Math.floor(random() * 95),
-      recharge_amount: recharge === 0 ? 0 : 99 + 50 * Math.floor(random() * 9),
-      recharge_trend: options.recharge_trend[recharge],
-      voice_trend: options.voice_trend[calls],
-      data_trend: options.data_trend[data],
-      support_call: care ? "Yes" : "No",
-    };
-    const logit = -2.9 + (3 - calls) * 0.57 + (3 - data) * 0.33 + (3 - recharge) * 0.29
-      + Number(care) * 0.35 - profile.tenure_months * 0.014;
-    const outcome = random() < 1 / (1 + Math.exp(-logit)) ? "Yes" : "No";
+    const profile = createCompanyProfile(random, index, "DUMMY");
+    const outcome = simulatedCompanyChurn(profile, random) ? "Yes" : "No";
     rows.push([
-      ...columns.map(({ key, kind }) => kind === "choice" ? displayChoice(profile[key]) : profile[key]),
+      ...columns.map(({ key }) => profile[key]),
       outcome,
     ]);
   }
@@ -54,13 +30,13 @@ function readTrainingCsv(csv, model) {
     if (!cells.some(Boolean)) continue;
     try {
       const id = cells[idColumn.index];
-      if (!id) throw new Error("Enter a customer or SIM ID.");
-      if (ids.has(id.toLowerCase())) throw new Error("Keep one training row per customer or SIM ID.");
+      if (!id) throw new Error("Enter a customer ID.");
+      if (ids.has(id.toLowerCase())) throw new Error("Keep one training row per customer ID.");
       const profile = csvRowProfile(cells, headers, dataColumns);
       const { inputs } = prepareChurnProfile(profile, model);
       const answer = cells[labelColumn.index].toLowerCase();
       if (!["yes", "no", "1", "0"].includes(answer)) {
-        throw new Error("For Inactive next month, enter Yes or No.");
+        throw new Error("For Churned next month, enter Yes or No.");
       }
       ids.add(id.toLowerCase());
       examples.push({ profile, inputs, label: Number(answer === "yes" || answer === "1") });
@@ -295,7 +271,7 @@ function setupTraining(builtIn, getActiveModel, activate) {
       element("train-evaluation-note").textContent = dataset.source === "dummy"
         ? "These scores are from synthetic practice records."
         : "These scores are from a holdout drawn from your uploaded records.";
-      element("train-baseline").textContent = `Predicting that every SIM stays active scored ${percent.format(candidate.metrics.alwaysStayAccuracy)} accuracy on the same test rows.`;
+      element("train-baseline").textContent = `Predicting that every customer would stay scored ${percent.format(candidate.metrics.alwaysStayAccuracy)} accuracy on the same test rows.`;
       element("train-evaluation").hidden = false;
       status.textContent = "Training complete. Review the scores, then choose whether to use this model.";
       if (!element("train-view").hidden && window.matchMedia("(max-width: 51rem)").matches) {

@@ -2,11 +2,11 @@
 
 const csvFeatureHeaders = {
   tenure_months: "Months as a customer",
-  recharge_amount: "Recharge spend INR",
-  recharge_trend: "Recharge spending",
-  voice_trend: "Voice calls",
-  data_trend: "Mobile data usage",
-  support_call: "Called customer care",
+  monthly_fee: "Monthly bill INR",
+  days_since_activity: "Days since last activity",
+  usage_trend: "Recent usage",
+  support_tickets: "Recent support requests",
+  payment_status: "Payment status",
 };
 const batchPageSize = 25;
 
@@ -68,19 +68,16 @@ function parseCsv(source) {
 function csvColumns(model) {
   return [
     { key: "customerId", header: "Customer ID" },
-    { key: "operator", header: "Operator", optional: true },
+    { key: "plan", header: "Plan", optional: true },
     ...model.features.map((feature) => ({ ...feature, header: csvFeatureHeaders[feature.key] })),
   ];
 }
 
 function csvValue(column, raw) {
   if (column.kind === "choice") {
-    const selected = column.options.find((option) => (
-      raw.toLowerCase() === option.toLowerCase()
-      || raw.toLowerCase() === displayChoice(option).toLowerCase()
-    ));
+    const selected = column.options.find((option) => raw.toLowerCase() === option.toLowerCase());
     if (selected === undefined) {
-      throw new Error(`${column.header} must be one of: ${column.options.map(displayChoice).join(", ")}.`);
+      throw new Error(`${column.header} must be one of: ${column.options.join(", ")}.`);
     }
     return selected;
   }
@@ -93,7 +90,7 @@ function csvValue(column, raw) {
     throw new Error(`${column.header} must be a nonnegative number.`);
   }
   const value = Number(amount.replaceAll(",", ""));
-  if (column.kind === "months" && !Number.isInteger(value)) {
+  if ((column.kind === "months" || column.kind === "count") && !Number.isInteger(value)) {
     throw new Error(`${column.header} must be a whole number.`);
   }
   return value;
@@ -126,17 +123,14 @@ function csvRowProfile(cells, headers, features) {
   }
   const profile = {};
   for (const field of features) {
-    const raw = cells[field.index];
-    profile[field.key] = field.key === "recharge_trend" && !raw && profile.recharge_amount === 0
-      ? "No recharges"
-      : csvValue(field, raw);
+    profile[field.key] = csvValue(field, cells[field.index]);
   }
   return profile;
 }
 
 async function scoreCsv(text, model) {
   const { rows, headerIndex, headers, columns } = readCsvTable(text, csvColumns(model));
-  const [customerColumn, operatorColumn, ...features] = columns;
+  const [customerColumn, planColumn, ...features] = columns;
   const customers = [];
   const issues = [];
   for (let index = headerIndex + 1; index < rows.length; index += 1) {
@@ -145,17 +139,17 @@ async function scoreCsv(text, model) {
       continue;
     }
     const customerId = cells[customerColumn.index] || "";
-    const operator = cells[operatorColumn.index] || "Our company";
+    const plan = cells[planColumn.index] || "—";
     const row = index + 1;
     try {
       if (!customerId) {
-        throw new Error("Enter a customer or SIM ID.");
+        throw new Error("Enter a customer ID.");
       }
       const profile = csvRowProfile(cells, headers, features);
       const prediction = globalThis.predictChurn(profile, model);
-      customers.push({ row, customerId, operator, prediction });
+      customers.push({ row, customerId, plan, prediction });
     } catch (error) {
-      issues.push({ row, customerId, operator, message: error.message });
+      issues.push({ row, customerId, plan, message: error.message });
     }
     if ((customers.length + issues.length) % 250 === 0) {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -192,42 +186,42 @@ function downloadCsv(filename, text) {
 
 function exampleCsv(model) {
   const profiles = [
-    { customerId: "EXAMPLE-1042", operator: "Airtel", tenure_months: 18, recharge_amount: 0, recharge_trend: "No recharges", voice_trend: "No voice calls", data_trend: "No data use", support_call: "No" },
-    { customerId: "EXAMPLE-2076", operator: "Jio", tenure_months: 12, recharge_amount: 149, recharge_trend: "Down ≥50%", voice_trend: "No voice calls", data_trend: "Down ≥50%", support_call: "No" },
-    { customerId: "EXAMPLE-3318", operator: "Our company", tenure_months: 28, recharge_amount: 349, recharge_trend: "Same or higher", voice_trend: "Same or higher", data_trend: "Same or higher", support_call: "No" },
+    model.sample,
+    { customerId: "EXAMPLE-2076", plan: "Basic", tenure_months: 12, monthly_fee: 299,
+      days_since_activity: 23, usage_trend: "Down by half or more", support_tickets: 2, payment_status: "Overdue" },
+    { customerId: "EXAMPLE-3318", plan: "Premium", tenure_months: 28, monthly_fee: 999,
+      days_since_activity: 2, usage_trend: "Same or increased", support_tickets: 0, payment_status: "Up to date" },
   ];
   const columns = csvColumns(model);
   return makeCsv([
     columns.map(({ header }) => header),
-    ...profiles.map((profile) => columns.map(({ key, kind }) => (
-      kind === "choice" ? displayChoice(profile[key]) : profile[key]
-    ))),
+    ...profiles.map((profile) => columns.map(({ key }) => profile[key])),
   ]);
 }
 
 function resultCsv({ customers, issues }) {
   return makeCsv([
-    ["Source row", "Customer ID", "Operator", "Status", "Inactivity risk (%)", "Risk level", "Main factor", "Suggested next step", "Notes"],
-    ...customers.map(({ row, customerId, operator, prediction }) => [
-      row, customerId, operator, "Scored", Math.floor(prediction.probability * 10000) / 100,
+    ["Source row", "Customer ID", "Plan", "Status", "Churn risk (%)", "Risk level", "Main factor", "Suggested next step", "Notes"],
+    ...customers.map(({ row, customerId, plan, prediction }) => [
+      row, customerId, plan, "Scored", Math.floor(prediction.probability * 10000) / 100,
       riskLabels[prediction.risk], prediction.factors[0]?.label ?? "", retentionActions[prediction.risk],
       prediction.outsideTrainingRange.length
         ? `Outside the training range: ${prediction.outsideTrainingRange.join(", ")}`
         : "",
     ]),
-    ...issues.map(({ row, customerId, operator, message }) => [
-      row, customerId, operator, "Needs correction", "", "", "", "", message,
+    ...issues.map(({ row, customerId, plan, message }) => [
+      row, customerId, plan, "Needs correction", "", "", "", "", message,
     ]),
   ]);
 }
 
-function renderBatchRow({ customerId, operator, prediction }) {
+function renderBatchRow({ customerId, plan, prediction }) {
   const row = document.createElement("tr");
   const heading = document.createElement("th");
   heading.scope = "row";
   heading.textContent = customerId;
   row.append(heading);
-  row.insertCell().textContent = operator;
+  row.insertCell().textContent = plan;
 
   const score = row.insertCell();
   score.className = "table-score";

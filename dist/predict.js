@@ -10,7 +10,7 @@ function prepareChurnProfile(profile, model) {
       return value;
     }
     if (typeof input !== "number" || !Number.isFinite(Math.fround(input)) || input < 0
-        || (feature.kind === "months" && !Number.isInteger(input))) {
+        || ((feature.kind === "months" || feature.kind === "count") && !Number.isInteger(input))) {
       throw new Error(`Enter a valid value for ${feature.label.toLowerCase()}.`);
     }
     if (input < feature.min || input > feature.max) {
@@ -19,9 +19,6 @@ function prepareChurnProfile(profile, model) {
     return input;
   });
 
-  if ((profile.recharge_amount === 0) !== (profile.recharge_trend === "No recharges")) {
-    throw new Error("Match the recharge trend to the amount spent in the last 30 days.");
-  }
   return { inputs: values.map(Math.fround), outsideTrainingRange };
 }
 

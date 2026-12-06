@@ -1,5 +1,8 @@
-ibm-telco.csv
-mlc-churn.arff
-south-asia-telecom.csv
-__pycache__/
 .browser-check/
+.python-packages/
+.pytest_cache/
+.venv/
+__pycache__/
+local-data/
+node_modules/
+/frontend/dist/
